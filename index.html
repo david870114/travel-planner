@@ -255,6 +255,7 @@
       <h2>💰 Budget</h2>
       <div class="budget-top">
         <label>Budget limit <input id="budgetLimit" type="number" min="0" placeholder="e.g. 30000" onchange="setBudgetLimit(this.value)"></label>
+        <label>👥 Travelers <input id="travelers" type="number" min="1" max="99" style="width:70px" onchange="setTravelers(this.value)"></label>
         <div class="progress"><div id="budgetFill" class="fill"></div></div>
       </div>
       <div class="budget-stats">
@@ -262,9 +263,10 @@
         <div class="stat"><div class="lb">Other expenses</div><div class="v" id="statExtra">$0</div></div>
         <div class="stat"><div class="lb">Total</div><div class="v" id="statTotal">$0</div></div>
         <div class="stat"><div class="lb">Remaining</div><div class="v" id="statRemain">—</div></div>
+        <div class="stat"><div class="lb" id="statPerLb">Per person</div><div class="v" id="statPerPerson">$0</div></div>
       </div>
       <table class="budget">
-        <thead><tr><th style="width:130px">Category</th><th>Item</th><th style="width:140px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
+        <thead><tr><th style="width:120px">Category</th><th>Item</th><th style="width:120px">Pricing</th><th style="width:110px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
         <tbody id="budgetRows"></tbody>
       </table>
       <div style="margin-top:14px; display:flex; gap:10px;">
@@ -318,7 +320,13 @@
     <div class="field"><label>Title</label><input id="itTitle" placeholder="e.g. Churaumi Aquarium"></div>
     <div class="field"><label>Category</label><div id="itCat" class="cat-picker"></div></div>
     <div class="field"><label>Notes</label><textarea id="itNote" placeholder="Address, reservations, tips…"></textarea></div>
-    <div class="field"><label>Cost ($, auto-added to budget)</label><input id="itCost" type="number" min="0" placeholder="0"></div>
+    <div class="field-row">
+      <div class="field"><label>Cost ($, auto-added to budget)</label><input id="itCost" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Pricing</label><select id="itPer">
+        <option value="total">Total (group)</option>
+        <option value="person">Per person</option>
+      </select></div>
+    </div>
     <div class="foot">
       <button id="itDelete" class="btn btn-danger" onclick="deleteItemFromModal()">Delete</button>
       <span class="spacer"></span>
@@ -629,7 +637,7 @@ function buildItemRow(it, di){
       <div class="ttl">${esc(it.title)}</div>
       ${it.note ? `<div class="note">${esc(it.note)}</div>` : ''}
     </div>
-    ${it.cost ? `<span class="cost">${money(it.cost)}</span>` : ''}`;
+    ${it.cost ? `<span class="cost">${money(it.cost)}${it.per==='person' ? ' ×'+travelersOf(getTrip()) : ''}</span>` : ''}`;
   el.onclick = ()=>openItemModal(di, it.id);
   el.addEventListener('dragstart', e=>{
     e.dataTransfer.setData('text/plain', JSON.stringify({itemId: it.id, fromDay: di}));
@@ -703,6 +711,7 @@ function openItemModal(dayIdx, itemId){
   document.getElementById('itTitle').value = it?.title || '';
   document.getElementById('itNote').value = it?.note || '';
   document.getElementById('itCost').value = it?.cost || '';
+  document.getElementById('itPer').value = it?.per || 'total';
   document.getElementById('itDelete').style.visibility = it ? 'visible' : 'hidden';
   const daySel = document.getElementById('itDay');
   daySel.innerHTML = t.days.map((_,i)=>`<option value="${i}">Day ${i+1} · ${fmtDay(dayDate(t,i))}</option>`).join('');
@@ -731,6 +740,7 @@ function saveItemFromModal(){
     title,
     note: document.getElementById('itNote').value.trim(),
     cost: Number(document.getElementById('itCost').value)||0,
+    per: document.getElementById('itPer').value,
     cat: document.querySelector('#itCat button.on')?.dataset.cat || 'sight',
   };
   const targetDay = Number(document.getElementById('itDay').value);
@@ -757,16 +767,23 @@ function deleteItemFromModal(){
 }
 
 /* ---------- Budget ---------- */
+function travelersOf(t){ return Math.max(1, Number(t.travelers)||1); }
+/* Per-person prices count once per traveler; group prices count once */
+function effCost(amount, per, t){ return (Number(amount)||0) * (per==='person' ? travelersOf(t) : 1); }
 function itineraryTotal(t){
-  return t.days.reduce((s,d)=>s + d.items.reduce((x,i)=>x+(Number(i.cost)||0),0), 0);
+  return t.days.reduce((s,d)=>s + d.items.reduce((x,i)=>x+effCost(i.cost,i.per,t),0), 0);
 }
-function extraTotal(t){ return t.budget.rows.reduce((s,r)=>s+(Number(r.amount)||0),0); }
+function extraTotal(t){ return t.budget.rows.reduce((s,r)=>s+effCost(r.amount,r.per,t),0); }
 function tripTotal(t){ return itineraryTotal(t)+extraTotal(t); }
 
 function renderBudget(){
   const t = getTrip();
   const it = itineraryTotal(t), ex = extraTotal(t), total = it+ex;
+  const n = travelersOf(t);
   document.getElementById('budgetLimit').value = t.budget.limit || '';
+  document.getElementById('travelers').value = n;
+  document.getElementById('statPerLb').textContent = `Per person (÷${n})`;
+  document.getElementById('statPerPerson').textContent = money(Math.round(total/n));
   document.getElementById('statItinerary').textContent = money(it);
   document.getElementById('statExtra').textContent = money(ex);
   document.getElementById('statTotal').textContent = money(total);
@@ -787,12 +804,18 @@ function renderBudget(){
   t.budget.rows.forEach(r=>{
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td><select>${CATS.map(c=>`<option value="${c.id}" ${c.id===r.cat?'selected':''}>${c.emoji} ${c.name}</option>`).join('')}</select></td>
+      <td><select class="cat-sel">${CATS.map(c=>`<option value="${c.id}" ${c.id===r.cat?'selected':''}>${c.emoji} ${c.name}</option>`).join('')}</select></td>
       <td><input value="${esc(r.name)}" placeholder="Item name"></td>
+      <td><select class="per-sel">
+        <option value="total" ${r.per!=='person'?'selected':''}>Total</option>
+        <option value="person" ${r.per==='person'?'selected':''}>Per person ×${n}</option>
+      </select></td>
       <td class="amt"><input type="number" min="0" value="${r.amount||''}" placeholder="0"></td>
       <td><button class="rm" title="Remove">✕</button></td>`;
-    const [sel, name, amt] = [tr.querySelector('select'), tr.querySelectorAll('input')[0], tr.querySelectorAll('input')[1]];
+    const sel = tr.querySelector('.cat-sel'), perSel = tr.querySelector('.per-sel'),
+          name = tr.querySelectorAll('input')[0], amt = tr.querySelectorAll('input')[1];
     sel.onchange = ()=>{ r.cat = sel.value; touch(); };
+    perSel.onchange = ()=>{ r.per = perSel.value; touch(); renderBudget(); };
     name.onchange = ()=>{ r.name = name.value; touch(); };
     amt.onchange = ()=>{ r.amount = Number(amt.value)||0; touch(); renderBudget(); };
     tr.querySelector('.rm').onclick = ()=>{
@@ -807,6 +830,7 @@ function addBudgetRow(){
   touch(); renderBudget();
 }
 function setBudgetLimit(v){ getTrip().budget.limit = Number(v)||0; touch(); renderBudget(); }
+function setTravelers(v){ getTrip().travelers = Math.max(1, Math.min(99, Number(v)||1)); touch(); renderBoard(); renderBudget(); }
 function manualSave(){ persist(); pushNow(); toast('Saved ✓'); }
 
 /* ================= Export / Import ================= */
@@ -951,7 +975,7 @@ if(state.trips.length === 0){
   // First visit: seed a sample trip that doubles as a template (Japan, poster style)
   state.trips.push({
     id: uid(), name:'Japan Highlights (sample)', startDate: fmtYMD(new Date()),
-    cover: COVER_PRESETS[0],
+    cover: COVER_PRESETS[0], travelers: 2,
     days:[
       {items:[
         {id:uid(), time:'09:00', timeEnd:'12:00', title:'Meiji Shrine', cat:'sight', note:'Tokyo — forest walk to the shrine', cost:0},
@@ -962,7 +986,7 @@ if(state.trips.length === 0){
       {items:[
         {id:uid(), time:'09:00', timeEnd:'12:00', title:'Osaka Castle', cat:'sight', note:'Great city views from the top floor', cost:600},
         {id:uid(), time:'12:00', timeEnd:'15:00', title:'Shitennō-ji Temple', cat:'sight', note:'', cost:300},
-        {id:uid(), time:'15:00', timeEnd:'18:00', title:'Osaka Aquarium Kaiyukan', cat:'sight', note:'Whale shark tank!', cost:2400},
+        {id:uid(), time:'15:00', timeEnd:'18:00', title:'Osaka Aquarium Kaiyukan', cat:'sight', note:'Whale shark tank!', cost:1200, per:'person'},
         {id:uid(), time:'18:00', timeEnd:'21:00', title:'The Kobe Port Tower', cat:'sight', note:'Night view + Kobe beef dinner nearby', cost:700},
       ]},
       {items:[
@@ -973,10 +997,10 @@ if(state.trips.length === 0){
       ]},
     ],
     budget:{ limit:60000, rows:[
-      {id:uid(), cat:'move', name:'Round-trip flights', amount:12000},
-      {id:uid(), cat:'move', name:'JR Pass / trains', amount:8000},
+      {id:uid(), cat:'move', name:'Round-trip flights', amount:6000, per:'person'},
+      {id:uid(), cat:'move', name:'JR Pass / trains', amount:4000, per:'person'},
       {id:uid(), cat:'stay', name:'Hotels (2 nights)', amount:9000},
-      {id:uid(), cat:'other', name:'Travel insurance', amount:600},
+      {id:uid(), cat:'other', name:'Travel insurance', amount:300, per:'person'},
     ]},
     syncCode:null, updatedAt: Date.now(),
   });
