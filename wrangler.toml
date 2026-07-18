@@ -1,0 +1,7 @@
+name = "trip-sync"
+main = "sync-worker.js"
+compatibility_date = "2026-07-18"
+
+[[kv_namespaces]]
+binding = "TRIPS"
+id = "77fdb546d525423f8deea52cbf962502"

@@ -343,7 +343,7 @@
     <div class="field">
       <label>Sync server URL (Cloudflare Worker)</label>
       <input id="shServer" placeholder="https://trip-sync.xxx.workers.dev">
-      <p class="hint" style="margin-top:6px">Deploy the included sync-worker.js first (free). Everyone on the trip uses the same URL.</p>
+      <p class="hint" style="margin-top:6px">Already set up — just leave the default. Only change this if you host your own sync-worker.js.</p>
     </div>
     <div id="shActive" class="hidden">
       <div class="share-code-box">
@@ -381,6 +381,7 @@
 'use strict';
 /* ================= Data ================= */
 const LS_KEY = 'wanderlog.v1';
+const DEFAULT_SYNC_SERVER = 'https://trip-sync.david870114.workers.dev';
 const CATS = [
   {id:'sight', emoji:'🎡', name:'Sights'},
   {id:'food',  emoji:'🍜', name:'Food'},
@@ -863,10 +864,10 @@ function handleImportFile(input){
 }
 
 /* ================= Cloud sync (collaboration) ================= */
-function serverUrl(){ return (state.server||'').replace(/\/+$/,''); }
+function serverUrl(){ return (state.server||DEFAULT_SYNC_SERVER).replace(/\/+$/,''); }
 function openShare(){
   const t = getTrip();
-  document.getElementById('shServer').value = state.server || '';
+  document.getElementById('shServer').value = state.server || DEFAULT_SYNC_SERVER;
   document.getElementById('shActive').classList.toggle('hidden', !t.syncCode);
   document.getElementById('shInactive').classList.toggle('hidden', !!t.syncCode);
   if(t.syncCode) document.getElementById('shCode').textContent = t.syncCode;
