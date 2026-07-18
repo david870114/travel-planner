@@ -1,5 +1,5 @@
 /**
- * Wanderwave trip sync Worker
+ * World Travelogue trip sync Worker
  * Deploy (same flow as any Cloudflare Worker):
  *   1. wrangler kv namespace create TRIPS   → note the KV id
  *   2. wrangler.toml:
