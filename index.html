@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wanderwave · Trip Planner</title>
+<style>
+  :root{
+    --aqua-50:#f2fbfd; --aqua-100:#e0f5f9; --aqua-200:#bfeaf2;
+    --aqua-300:#8edbe9; --aqua-400:#5cc8dd; --aqua-500:#38b6cf;
+    --aqua-600:#2496ad; --aqua-700:#1a7f95; --aqua-800:#166578;
+    --ink:#2b4a52; --ink-soft:#6b8a92; --white:#ffffff;
+    --card-shadow:0 6px 24px rgba(70,180,200,.14);
+    --card-shadow-hover:0 10px 30px rgba(70,180,200,.24);
+    --radius:16px;
+    --danger:#e8848a; --ok:#5bbd8b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:"Segoe UI","Noto Sans",sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 500px at 85% -10%, var(--aqua-100), transparent 60%),
+      radial-gradient(900px 400px at -10% 30%, #eafaf3, transparent 55%),
+      linear-gradient(180deg, var(--aqua-50), #fdfeff 60%);
+    min-height:100vh;
+  }
+  .hidden{display:none !important;}
+  button{font-family:inherit; cursor:pointer; border:none; background:none; color:inherit;}
+  input,select,textarea{font-family:inherit; font-size:14px; color:var(--ink);
+    border:1.5px solid var(--aqua-200); border-radius:10px; padding:8px 10px; background:var(--white); outline:none;}
+  input:focus,select:focus,textarea:focus{border-color:var(--aqua-400); box-shadow:0 0 0 3px rgba(92,200,221,.18);}
+
+  .btn{display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:999px;
+    font-size:14px; font-weight:600; transition:.18s; white-space:nowrap;}
+  .btn-primary{background:linear-gradient(135deg,var(--aqua-400),var(--aqua-500)); color:#fff;
+    box-shadow:0 4px 14px rgba(56,182,207,.35);}
+  .btn-primary:hover{transform:translateY(-1px); box-shadow:0 6px 18px rgba(56,182,207,.45);}
+  .btn-ghost{background:var(--white); color:var(--aqua-700); border:1.5px solid var(--aqua-200);}
+  .btn-ghost:hover{border-color:var(--aqua-400); background:var(--aqua-50);}
+  .btn-danger{background:#fdf0f1; color:var(--danger); border:1.5px solid #f5d5d7;}
+  .btn-danger:hover{background:#fbe3e5;}
+  .btn-sm{padding:5px 12px; font-size:13px;}
+
+  /* ---------- Top bar ---------- */
+  header{position:sticky; top:0; z-index:50; backdrop-filter:blur(10px);
+    background:rgba(255,255,255,.75); border-bottom:1px solid var(--aqua-100);}
+  .bar{max-width:1280px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;}
+  .logo{font-size:20px; font-weight:800; color:var(--aqua-700); letter-spacing:1px; display:flex; align-items:center; gap:8px;}
+  .logo .wave{font-size:24px;}
+  .bar .spacer{flex:1;}
+  .save-hint{font-size:12px; color:var(--ink-soft); transition:.3s; opacity:0;}
+  .save-hint.show{opacity:1;}
+
+  main{max-width:1280px; margin:0 auto; padding:28px 24px 80px;}
+
+  /* ---------- Home ---------- */
+  .hero{text-align:center; padding:34px 0 30px;}
+  .hero h1{font-size:30px; font-weight:800; color:var(--aqua-800); letter-spacing:1px;}
+  .hero p{margin-top:10px; color:var(--ink-soft); font-size:15px; letter-spacing:.5px;}
+  .trip-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:20px; margin-top:26px;}
+  .trip-card{background:var(--white); border-radius:var(--radius); box-shadow:var(--card-shadow);
+    padding:22px; display:flex; flex-direction:column; gap:10px; transition:.2s; border:1px solid rgba(191,234,242,.6);}
+  .trip-card:hover{transform:translateY(-3px); box-shadow:var(--card-shadow-hover);}
+  .trip-card .cover{font-size:34px;}
+  .trip-card h3{font-size:18px; color:var(--aqua-800);}
+  .trip-card .meta{font-size:13px; color:var(--ink-soft); display:flex; gap:12px; flex-wrap:wrap;}
+  .trip-card .actions{margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;}
+  .trip-card.new{align-items:center; justify-content:center; min-height:190px; border:2px dashed var(--aqua-300);
+    background:rgba(255,255,255,.5); box-shadow:none; color:var(--aqua-600); font-weight:700; gap:6px;}
+  .trip-card.new:hover{background:var(--aqua-50); border-color:var(--aqua-400);}
+  .trip-card.new .plus{font-size:36px; line-height:1;}
+
+  /* ---------- Trip view ---------- */
+  .trip-head{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:6px;}
+  .trip-head input.title{font-size:24px; font-weight:800; color:var(--aqua-800); border:1.5px solid transparent;
+    background:transparent; padding:4px 8px; border-radius:10px; min-width:200px;}
+  .trip-head input.title:hover{border-color:var(--aqua-200);}
+  .trip-head input.title:focus{background:var(--white);}
+  .trip-sub{color:var(--ink-soft); font-size:13px; margin-bottom:18px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .sync-badge{display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:3px 10px;
+    border-radius:999px; background:var(--aqua-100); color:var(--aqua-700); font-weight:600;}
+  .sync-badge .dot{width:7px; height:7px; border-radius:50%; background:var(--ok);}
+
+  .board{display:flex; gap:16px; overflow-x:auto; padding:6px 2px 18px; align-items:flex-start;}
+  .board::-webkit-scrollbar{height:10px;}
+  .board::-webkit-scrollbar-thumb{background:var(--aqua-200); border-radius:5px;}
+
+  .day-col{flex:0 0 292px; background:rgba(255,255,255,.82); border:1px solid rgba(191,234,242,.7);
+    border-radius:var(--radius); box-shadow:var(--card-shadow); display:flex; flex-direction:column; max-height:72vh;}
+  .day-head{padding:14px 16px 10px; display:flex; align-items:baseline; gap:8px; border-bottom:1px dashed var(--aqua-200);}
+  .day-head .dnum{font-weight:800; color:var(--aqua-700); font-size:15px;}
+  .day-head .ddate{font-size:12.5px; color:var(--ink-soft);}
+  .day-head .del-day{margin-left:auto; color:#c9d8dc; font-size:15px; padding:2px 6px; border-radius:8px;}
+  .day-head .del-day:hover{color:var(--danger); background:#fdf0f1;}
+  .day-list{padding:12px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; min-height:60px;}
+  .day-list.drag-over{background:var(--aqua-50); border-radius:0 0 var(--radius) var(--radius);}
+  .drop-line{height:3px; border-radius:2px; background:var(--aqua-400); margin:-5px 4px; pointer-events:none;}
+
+  .item-card{background:var(--white); border-radius:12px; padding:10px 12px; border:1px solid var(--aqua-100);
+    box-shadow:0 2px 8px rgba(70,180,200,.10); cursor:grab; transition:.15s; position:relative;}
+  .item-card:hover{border-color:var(--aqua-300); box-shadow:0 4px 12px rgba(70,180,200,.2);}
+  .item-card.dragging{opacity:.45; cursor:grabbing;}
+  .item-card .row1{display:flex; align-items:center; gap:8px;}
+  .item-card .time{font-size:12px; font-weight:700; color:var(--aqua-600); background:var(--aqua-100);
+    padding:2px 8px; border-radius:8px; letter-spacing:.5px;}
+  .item-card .cat{font-size:15px;}
+  .item-card .ttl{font-size:14px; font-weight:600; flex:1; word-break:break-word;}
+  .item-card .note{font-size:12px; color:var(--ink-soft); margin-top:5px; white-space:pre-wrap; word-break:break-word;}
+  .item-card .cost{font-size:12px; color:var(--aqua-700); margin-top:5px; font-weight:600;}
+  .add-item{margin:0 12px 12px; padding:8px; border-radius:12px; border:1.5px dashed var(--aqua-300);
+    color:var(--aqua-600); font-size:13px; font-weight:600; transition:.15s;}
+  .add-item:hover{background:var(--aqua-50); border-color:var(--aqua-400);}
+
+  .add-day-col{flex:0 0 120px; min-height:180px; border:2px dashed var(--aqua-300); border-radius:var(--radius);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+    color:var(--aqua-600); font-weight:700; font-size:14px; transition:.15s; background:rgba(255,255,255,.4);}
+  .add-day-col:hover{background:var(--aqua-50); border-color:var(--aqua-400);}
+  .add-day-col .plus{font-size:28px; line-height:1;}
+
+  /* ---------- Budget ---------- */
+  .section{margin-top:34px; background:rgba(255,255,255,.85); border:1px solid rgba(191,234,242,.7);
+    border-radius:var(--radius); box-shadow:var(--card-shadow); padding:22px 24px;}
+  .section h2{font-size:18px; color:var(--aqua-800); display:flex; align-items:center; gap:8px; margin-bottom:16px;}
+  .budget-top{display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin-bottom:16px;}
+  .budget-top label{font-size:13px; color:var(--ink-soft); display:flex; align-items:center; gap:8px;}
+  .budget-top input{width:130px;}
+  .progress{flex:1; min-width:220px; height:14px; background:var(--aqua-100); border-radius:999px; overflow:hidden;}
+  .progress .fill{height:100%; border-radius:999px; background:linear-gradient(90deg,var(--aqua-300),var(--aqua-500)); transition:.3s; width:0%;}
+  .progress .fill.over{background:linear-gradient(90deg,#f0a5aa,var(--danger));}
+  .budget-stats{display:flex; gap:14px; flex-wrap:wrap; margin-bottom:18px;}
+  .stat{background:var(--aqua-50); border:1px solid var(--aqua-100); border-radius:12px; padding:10px 18px; min-width:130px;}
+  .stat .lb{font-size:12px; color:var(--ink-soft);}
+  .stat .v{font-size:20px; font-weight:800; color:var(--aqua-700); margin-top:2px;}
+  .stat .v.over{color:var(--danger);}
+  table.budget{width:100%; border-collapse:collapse; font-size:14px;}
+  table.budget th{text-align:left; font-size:12.5px; color:var(--ink-soft); font-weight:600;
+    padding:6px 8px; border-bottom:1.5px solid var(--aqua-100);}
+  table.budget td{padding:6px 8px; border-bottom:1px solid var(--aqua-50);}
+  table.budget input,table.budget select{width:100%; border-color:transparent; background:transparent; padding:6px 8px;}
+  table.budget input:hover,table.budget select:hover{border-color:var(--aqua-200);}
+  table.budget input:focus,table.budget select:focus{background:var(--white); border-color:var(--aqua-400);}
+  table.budget .amt input{text-align:right;}
+  table.budget .rm{color:#c9d8dc; font-size:15px; padding:2px 8px; border-radius:8px;}
+  table.budget .rm:hover{color:var(--danger); background:#fdf0f1;}
+
+  /* ---------- Modal ---------- */
+  .overlay{position:fixed; inset:0; background:rgba(43,74,82,.35); backdrop-filter:blur(3px);
+    display:flex; align-items:center; justify-content:center; z-index:100; padding:18px;}
+  .modal{background:var(--white); border-radius:20px; box-shadow:0 20px 60px rgba(22,101,120,.3);
+    width:100%; max-width:440px; padding:26px; max-height:90vh; overflow-y:auto;}
+  .modal h3{color:var(--aqua-800); font-size:18px; margin-bottom:18px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:13px; color:var(--ink-soft); margin-bottom:6px; font-weight:600;}
+  .field input,.field select,.field textarea{width:100%;}
+  .field textarea{resize:vertical; min-height:64px;}
+  .field-row{display:flex; gap:12px;}
+  .field-row .field{flex:1;}
+  .modal .foot{display:flex; gap:10px; margin-top:20px;}
+  .modal .foot .spacer{flex:1;}
+  .cat-picker{display:flex; gap:6px; flex-wrap:wrap;}
+  .cat-picker button{font-size:13px; padding:6px 10px; border-radius:999px; border:1.5px solid var(--aqua-200); background:var(--white);}
+  .cat-picker button.on{background:var(--aqua-100); border-color:var(--aqua-400); font-weight:700; color:var(--aqua-700);}
+  .share-code-box{background:var(--aqua-50); border:1.5px dashed var(--aqua-300); border-radius:12px;
+    padding:14px; text-align:center; margin:10px 0;}
+  .share-code-box .code{font-size:26px; font-weight:800; letter-spacing:6px; color:var(--aqua-700); font-family:Consolas,monospace;}
+  .hint{font-size:12px; color:var(--ink-soft); line-height:1.6;}
+  .toast{position:fixed; left:50%; bottom:34px; transform:translateX(-50%) translateY(20px); opacity:0;
+    background:var(--ink); color:#fff; padding:10px 20px; border-radius:999px; font-size:14px;
+    transition:.25s; z-index:200; pointer-events:none; box-shadow:0 8px 24px rgba(0,0,0,.2);}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+  @media (max-width:640px){
+    .bar{padding:12px 14px;} main{padding:18px 14px 60px;}
+    .day-col{flex:0 0 84vw;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <div class="logo"><span class="wave">🌊</span>Wanderwave</div>
+    <span id="saveHint" class="save-hint">✓ Saved</span>
+    <div class="spacer"></div>
+    <div id="tripBarBtns" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-ghost btn-sm" onclick="openShare()">👥 Collaborate</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportTrip()">⬇ Export</button>
+      <button class="btn btn-ghost btn-sm" onclick="goHome()">🏝 My Trips</button>
+    </div>
+    <div id="homeBarBtns" style="display:flex; gap:8px;">
+      <button class="btn btn-ghost btn-sm" onclick="importTrip()">⬆ Import Trip</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ Home ============ -->
+  <div id="homeView">
+    <div class="hero">
+      <h1>Where to next?</h1>
+      <p>Create trips, drag & drop your daily plans, track the budget, and edit together with friends ☁️</p>
+    </div>
+    <div id="tripGrid" class="trip-grid"></div>
+  </div>
+
+  <!-- ============ Trip ============ -->
+  <div id="tripView" class="hidden">
+    <div class="trip-head">
+      <input id="tripTitle" class="title" onchange="renameTrip(this.value)">
+      <input id="tripStart" type="date" onchange="changeStartDate(this.value)" title="Departure date">
+    </div>
+    <div class="trip-sub">
+      <span id="tripRange"></span>
+      <span id="syncBadge" class="sync-badge hidden"><span class="dot"></span>Co-editing · <span id="syncCodeLabel"></span></span>
+    </div>
+    <div id="board" class="board"></div>
+
+    <div class="section">
+      <h2>💰 Budget</h2>
+      <div class="budget-top">
+        <label>Budget limit <input id="budgetLimit" type="number" min="0" placeholder="e.g. 30000" onchange="setBudgetLimit(this.value)"></label>
+        <div class="progress"><div id="budgetFill" class="fill"></div></div>
+      </div>
+      <div class="budget-stats">
+        <div class="stat"><div class="lb">Itinerary costs</div><div class="v" id="statItinerary">$0</div></div>
+        <div class="stat"><div class="lb">Other expenses</div><div class="v" id="statExtra">$0</div></div>
+        <div class="stat"><div class="lb">Total</div><div class="v" id="statTotal">$0</div></div>
+        <div class="stat"><div class="lb">Remaining</div><div class="v" id="statRemain">—</div></div>
+      </div>
+      <table class="budget">
+        <thead><tr><th style="width:130px">Category</th><th>Item</th><th style="width:140px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
+        <tbody id="budgetRows"></tbody>
+      </table>
+      <div style="margin-top:14px; display:flex; gap:10px;">
+        <button class="btn btn-ghost btn-sm" onclick="addBudgetRow()">＋ Add budget item</button>
+        <button class="btn btn-primary btn-sm" onclick="manualSave()">💾 Save</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ============ New trip modal ============ -->
+<div id="tripModal" class="overlay hidden">
+  <div class="modal">
+    <h3 id="tripModalTitle">🧳 New Trip</h3>
+    <div class="field"><label>Trip name</label><input id="ntName" placeholder="e.g. Summer in Okinawa"></div>
+    <div class="field-row">
+      <div class="field"><label>Departure date</label><input id="ntDate" type="date"></div>
+      <div class="field"><label>Days</label><input id="ntDays" type="number" min="1" max="60" value="3"></div>
+    </div>
+    <div class="foot">
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('tripModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmNewTrip()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Item modal ============ -->
+<div id="itemModal" class="overlay hidden">
+  <div class="modal">
+    <h3 id="itemModalTitle">📍 Activity</h3>
+    <div class="field-row">
+      <div class="field"><label>Time</label><input id="itTime" type="time"></div>
+      <div class="field"><label>Day</label><select id="itDay"></select></div>
+    </div>
+    <div class="field"><label>Title</label><input id="itTitle" placeholder="e.g. Churaumi Aquarium"></div>
+    <div class="field"><label>Category</label><div id="itCat" class="cat-picker"></div></div>
+    <div class="field"><label>Notes</label><textarea id="itNote" placeholder="Address, reservations, tips…"></textarea></div>
+    <div class="field"><label>Cost ($, auto-added to budget)</label><input id="itCost" type="number" min="0" placeholder="0"></div>
+    <div class="foot">
+      <button id="itDelete" class="btn btn-danger" onclick="deleteItemFromModal()">Delete</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('itemModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveItemFromModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Share modal ============ -->
+<div id="shareModal" class="overlay hidden">
+  <div class="modal">
+    <h3>👥 Collaborate</h3>
+    <div class="field">
+      <label>Sync server URL (Cloudflare Worker)</label>
+      <input id="shServer" placeholder="https://trip-sync.xxx.workers.dev">
+      <p class="hint" style="margin-top:6px">Deploy the included sync-worker.js first (free). Everyone on the trip uses the same URL.</p>
+    </div>
+    <div id="shActive" class="hidden">
+      <div class="share-code-box">
+        <div class="hint">Send this code to your travel buddies — they enter it to join and edit together</div>
+        <div class="code" id="shCode"></div>
+      </div>
+      <div class="foot">
+        <button class="btn btn-danger btn-sm" onclick="stopShare()">Stop sharing</button>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost btn-sm" onclick="copyShareCode()">📋 Copy code</button>
+      </div>
+    </div>
+    <div id="shInactive">
+      <div class="foot" style="margin-top:6px">
+        <button class="btn btn-primary" style="flex:1; justify-content:center" onclick="createShare()">Create share code</button>
+      </div>
+      <p style="text-align:center; color:var(--ink-soft); font-size:13px; margin:12px 0">— or join a friend's trip —</p>
+      <div class="field-row">
+        <div class="field" style="margin-bottom:0"><input id="shJoinCode" placeholder="Enter 6-char code" maxlength="6" style="text-transform:uppercase; letter-spacing:3px; text-align:center"></div>
+        <button class="btn btn-ghost" onclick="joinShare()">Join</button>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:16px">Sync runs every 10 seconds; the last save wins. Great for light co-editing — try not to edit the same item at the same time.</p>
+    <div class="foot">
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" onclick="closeModal('shareModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<input id="importFile" type="file" accept=".json" class="hidden" onchange="handleImportFile(this)">
+
+<script>
+'use strict';
+/* ================= Data ================= */
+const LS_KEY = 'wanderlog.v1';
+const CATS = [
+  {id:'sight', emoji:'🎡', name:'Sights'},
+  {id:'food',  emoji:'🍜', name:'Food'},
+  {id:'stay',  emoji:'🏨', name:'Stay'},
+  {id:'move',  emoji:'🚆', name:'Transport'},
+  {id:'shop',  emoji:'🛍️', name:'Shopping'},
+  {id:'other', emoji:'📌', name:'Other'},
+];
+const COVERS = ['🏝️','🗻','🏯','🎡','🌸','🐳','🏖️','⛩️','🚠','🌋'];
+
+let state = load();
+let currentTripId = null;
+let syncTimer = null;
+let pushTimer = null;
+
+function load(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){ console.warn('load failed', e); }
+  return { trips: [], server: '' };
+}
+function persist(){
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+  const h = document.getElementById('saveHint');
+  h.classList.add('show');
+  clearTimeout(persist._t);
+  persist._t = setTimeout(()=>h.classList.remove('show'), 1200);
+}
+/* Call after mutating the current trip: saves locally + schedules a cloud push */
+function touch(){
+  const t = getTrip();
+  if(t) t.updatedAt = Date.now();
+  persist();
+  schedulePush();
+}
+function uid(){ return Math.random().toString(36).slice(2,10); }
+function getTrip(id){ return state.trips.find(t=>t.id===(id||currentTripId)); }
+
+/* ================= Utils ================= */
+const WEEK = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function parseDate(s){ const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+function fmtYMD(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dayDate(trip,i){ const d=parseDate(trip.startDate); d.setDate(d.getDate()+i); return d; }
+function fmtDay(d){ return MONTHS[d.getMonth()]+' '+d.getDate()+' ('+WEEK[d.getDay()]+')'; }
+function money(n){ return '$'+(Number(n)||0).toLocaleString(); }
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),2200);
+}
+function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+
+/* ================= Home ================= */
+function renderHome(){
+  const grid = document.getElementById('tripGrid');
+  grid.innerHTML = '';
+  state.trips.forEach((t,idx)=>{
+    const total = tripTotal(t);
+    const card = document.createElement('div');
+    card.className = 'trip-card';
+    card.innerHTML = `
+      <div class="cover">${COVERS[idx % COVERS.length]}</div>
+      <h3>${esc(t.name)}</h3>
+      <div class="meta">
+        <span>📅 Departs ${fmtDay(dayDate(t,0))}</span>
+        <span>🗓 ${t.days.length} day${t.days.length>1?'s':''}</span>
+        <span>💰 ${money(total)}</span>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary btn-sm" data-act="open">Open</button>
+        <button class="btn btn-ghost btn-sm" data-act="dup" title="Create a new trip using this one as a template">📄 Use as template</button>
+        <button class="btn btn-danger btn-sm" data-act="del">Delete</button>
+      </div>`;
+    card.querySelector('[data-act=open]').onclick = ()=>openTrip(t.id);
+    card.querySelector('[data-act=dup]').onclick = ()=>duplicateTrip(t.id);
+    card.querySelector('[data-act=del]').onclick = ()=>{
+      if(confirm(`Delete "${t.name}"? This cannot be undone.`)){
+        state.trips = state.trips.filter(x=>x.id!==t.id);
+        persist(); renderHome();
+      }
+    };
+    grid.appendChild(card);
+  });
+  const add = document.createElement('button');
+  add.className = 'trip-card new';
+  add.innerHTML = '<span class="plus">＋</span>New Trip';
+  add.onclick = openNewTripModal;
+  grid.appendChild(add);
+}
+
+function openNewTripModal(){
+  document.getElementById('ntName').value = '';
+  document.getElementById('ntDate').value = fmtYMD(new Date());
+  document.getElementById('ntDays').value = 3;
+  document.getElementById('tripModal').classList.remove('hidden');
+}
+function confirmNewTrip(){
+  const name = document.getElementById('ntName').value.trim() || 'Untitled Trip';
+  const date = document.getElementById('ntDate').value || fmtYMD(new Date());
+  const days = Math.min(60, Math.max(1, Number(document.getElementById('ntDays').value)||3));
+  const trip = {
+    id: uid(), name, startDate: date,
+    days: Array.from({length:days}, ()=>({items:[]})),
+    budget: { limit:0, rows:[] },
+    syncCode: null, updatedAt: Date.now(),
+  };
+  state.trips.push(trip);
+  persist();
+  closeModal('tripModal');
+  openTrip(trip.id);
+}
+/* Template feature: clone an existing trip (itinerary + budget), reset date to today */
+function duplicateTrip(id){
+  const src = getTrip(id);
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = uid();
+  copy.name = src.name + ' (copy)';
+  copy.startDate = fmtYMD(new Date());
+  copy.syncCode = null;
+  copy.updatedAt = Date.now();
+  copy.days.forEach(d=>d.items.forEach(it=>it.id=uid()));
+  copy.budget.rows.forEach(r=>r.id=uid());
+  state.trips.push(copy);
+  persist(); renderHome();
+  toast('Duplicated — edit away!');
+}
+
+/* ================= Trip view ================= */
+function openTrip(id){
+  currentTripId = id;
+  document.getElementById('homeView').classList.add('hidden');
+  document.getElementById('tripView').classList.remove('hidden');
+  document.getElementById('tripBarBtns').classList.remove('hidden');
+  document.getElementById('homeBarBtns').classList.add('hidden');
+  renderTrip();
+  startSyncLoop();
+}
+function goHome(){
+  currentTripId = null;
+  stopSyncLoop();
+  document.getElementById('tripView').classList.add('hidden');
+  document.getElementById('homeView').classList.remove('hidden');
+  document.getElementById('tripBarBtns').classList.add('hidden');
+  document.getElementById('homeBarBtns').classList.remove('hidden');
+  renderHome();
+}
+function renderTrip(){
+  const t = getTrip();
+  if(!t){ goHome(); return; }
+  document.getElementById('tripTitle').value = t.name;
+  document.getElementById('tripStart').value = t.startDate;
+  const end = dayDate(t, t.days.length-1);
+  document.getElementById('tripRange').textContent =
+    `${fmtDay(dayDate(t,0))} — ${fmtDay(end)} · ${t.days.length} day${t.days.length>1?'s':''}`;
+  const badge = document.getElementById('syncBadge');
+  if(t.syncCode){ badge.classList.remove('hidden'); document.getElementById('syncCodeLabel').textContent = t.syncCode; }
+  else badge.classList.add('hidden');
+  renderBoard();
+  renderBudget();
+}
+function renameTrip(v){ const t=getTrip(); t.name = v.trim()||'Untitled Trip'; touch(); }
+function changeStartDate(v){ if(!v) return; const t=getTrip(); t.startDate=v; touch(); renderTrip(); }
+
+/* ---------- Board (days + items) ---------- */
+function renderBoard(){
+  const t = getTrip();
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  t.days.forEach((day, di)=>{
+    const col = document.createElement('div');
+    col.className = 'day-col';
+    col.innerHTML = `
+      <div class="day-head">
+        <span class="dnum">Day ${di+1}</span>
+        <span class="ddate">${fmtDay(dayDate(t,di))}</span>
+        <button class="del-day" title="Delete this day">✕</button>
+      </div>
+      <div class="day-list" data-day="${di}"></div>
+      <button class="add-item">＋ Add activity</button>`;
+    col.querySelector('.del-day').onclick = ()=>deleteDay(di);
+    col.querySelector('.add-item').onclick = ()=>openItemModal(di, null);
+    const list = col.querySelector('.day-list');
+    day.items.forEach(it=>list.appendChild(buildItemCard(it, di)));
+    bindDropZone(list, di);
+    board.appendChild(col);
+  });
+  const addCol = document.createElement('button');
+  addCol.className = 'add-day-col';
+  addCol.innerHTML = '<span class="plus">＋</span>Add a day';
+  addCol.onclick = addDay;
+  board.appendChild(addCol);
+}
+function buildItemCard(it, di){
+  const cat = CATS.find(c=>c.id===it.cat) || CATS[CATS.length-1];
+  const el = document.createElement('div');
+  el.className = 'item-card';
+  el.draggable = true;
+  el.dataset.id = it.id;
+  el.innerHTML = `
+    <div class="row1">
+      ${it.time ? `<span class="time">${esc(it.time)}</span>` : ''}
+      <span class="cat">${cat.emoji}</span>
+      <span class="ttl">${esc(it.title)}</span>
+    </div>
+    ${it.note ? `<div class="note">${esc(it.note)}</div>` : ''}
+    ${it.cost ? `<div class="cost">💵 ${money(it.cost)}</div>` : ''}`;
+  el.onclick = ()=>openItemModal(di, it.id);
+  el.addEventListener('dragstart', e=>{
+    e.dataTransfer.setData('text/plain', JSON.stringify({itemId: it.id, fromDay: di}));
+    e.dataTransfer.effectAllowed = 'move';
+    requestAnimationFrame(()=>el.classList.add('dragging'));
+  });
+  el.addEventListener('dragend', ()=>el.classList.remove('dragging'));
+  return el;
+}
+/* Drop target: insert at mouse position with an indicator line */
+function bindDropZone(list, di){
+  let line = null;
+  const clearLine = ()=>{ if(line){ line.remove(); line=null; } list.classList.remove('drag-over'); };
+  const insertIndex = (y)=>{
+    const cards = [...list.querySelectorAll('.item-card:not(.dragging)')];
+    for(let i=0;i<cards.length;i++){
+      const r = cards[i].getBoundingClientRect();
+      if(y < r.top + r.height/2) return i;
+    }
+    return cards.length;
+  };
+  list.addEventListener('dragover', e=>{
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    list.classList.add('drag-over');
+    const idx = insertIndex(e.clientY);
+    if(!line){ line = document.createElement('div'); line.className='drop-line'; }
+    const cards = [...list.querySelectorAll('.item-card:not(.dragging)')];
+    if(idx >= cards.length) list.appendChild(line);
+    else list.insertBefore(line, cards[idx]);
+  });
+  list.addEventListener('dragleave', e=>{ if(!list.contains(e.relatedTarget)) clearLine(); });
+  list.addEventListener('drop', e=>{
+    e.preventDefault();
+    const idx = insertIndex(e.clientY);
+    clearLine();
+    let data;
+    try{ data = JSON.parse(e.dataTransfer.getData('text/plain')); }catch{ return; }
+    moveItem(data.itemId, data.fromDay, di, idx);
+  });
+}
+function moveItem(itemId, fromDay, toDay, toIdx){
+  const t = getTrip();
+  const src = t.days[fromDay].items;
+  const i = src.findIndex(x=>x.id===itemId);
+  if(i < 0) return;
+  const [it] = src.splice(i,1);
+  if(fromDay===toDay && i < toIdx) toIdx--;
+  t.days[toDay].items.splice(toIdx, 0, it);
+  touch(); renderBoard(); renderBudget();
+}
+function addDay(){ getTrip().days.push({items:[]}); touch(); renderTrip(); }
+function deleteDay(di){
+  const t = getTrip();
+  if(t.days.length<=1){ toast('Keep at least one day 🙂'); return; }
+  const n = t.days[di].items.length;
+  if(n && !confirm(`Day ${di+1} has ${n} activit${n>1?'ies':'y'}. Delete anyway?`)) return;
+  t.days.splice(di,1);
+  touch(); renderTrip();
+}
+
+/* ---------- Item modal ---------- */
+let editingItem = null; // {dayIdx, itemId|null}
+function openItemModal(dayIdx, itemId){
+  const t = getTrip();
+  editingItem = {dayIdx, itemId};
+  const it = itemId ? t.days[dayIdx].items.find(x=>x.id===itemId) : null;
+  document.getElementById('itemModalTitle').textContent = it ? '📍 Edit Activity' : '📍 New Activity';
+  document.getElementById('itTime').value = it?.time || '';
+  document.getElementById('itTitle').value = it?.title || '';
+  document.getElementById('itNote').value = it?.note || '';
+  document.getElementById('itCost').value = it?.cost || '';
+  document.getElementById('itDelete').style.visibility = it ? 'visible' : 'hidden';
+  const daySel = document.getElementById('itDay');
+  daySel.innerHTML = t.days.map((_,i)=>`<option value="${i}">Day ${i+1} · ${fmtDay(dayDate(t,i))}</option>`).join('');
+  daySel.value = dayIdx;
+  const catBox = document.getElementById('itCat');
+  const cur = it?.cat || 'sight';
+  catBox.innerHTML = '';
+  CATS.forEach(c=>{
+    const b = document.createElement('button');
+    b.type='button'; b.textContent = c.emoji+' '+c.name;
+    b.className = c.id===cur ? 'on' : '';
+    b.dataset.cat = c.id;
+    b.onclick = ()=>{ catBox.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); };
+    catBox.appendChild(b);
+  });
+  document.getElementById('itemModal').classList.remove('hidden');
+  setTimeout(()=>document.getElementById('itTitle').focus(), 50);
+}
+function saveItemFromModal(){
+  const t = getTrip();
+  const title = document.getElementById('itTitle').value.trim();
+  if(!title){ toast('Please enter a title'); return; }
+  const data = {
+    time: document.getElementById('itTime').value,
+    title,
+    note: document.getElementById('itNote').value.trim(),
+    cost: Number(document.getElementById('itCost').value)||0,
+    cat: document.querySelector('#itCat button.on')?.dataset.cat || 'sight',
+  };
+  const targetDay = Number(document.getElementById('itDay').value);
+  if(editingItem.itemId){
+    const src = t.days[editingItem.dayIdx].items;
+    const i = src.findIndex(x=>x.id===editingItem.itemId);
+    const it = src[i];
+    Object.assign(it, data);
+    if(targetDay !== editingItem.dayIdx){ src.splice(i,1); t.days[targetDay].items.push(it); }
+  }else{
+    t.days[targetDay].items.push({id:uid(), ...data});
+  }
+  touch();
+  closeModal('itemModal');
+  renderBoard(); renderBudget();
+}
+function deleteItemFromModal(){
+  const t = getTrip();
+  const src = t.days[editingItem.dayIdx].items;
+  t.days[editingItem.dayIdx].items = src.filter(x=>x.id!==editingItem.itemId);
+  touch();
+  closeModal('itemModal');
+  renderBoard(); renderBudget();
+}
+
+/* ---------- Budget ---------- */
+function itineraryTotal(t){
+  return t.days.reduce((s,d)=>s + d.items.reduce((x,i)=>x+(Number(i.cost)||0),0), 0);
+}
+function extraTotal(t){ return t.budget.rows.reduce((s,r)=>s+(Number(r.amount)||0),0); }
+function tripTotal(t){ return itineraryTotal(t)+extraTotal(t); }
+
+function renderBudget(){
+  const t = getTrip();
+  const it = itineraryTotal(t), ex = extraTotal(t), total = it+ex;
+  document.getElementById('budgetLimit').value = t.budget.limit || '';
+  document.getElementById('statItinerary').textContent = money(it);
+  document.getElementById('statExtra').textContent = money(ex);
+  document.getElementById('statTotal').textContent = money(total);
+  const remainEl = document.getElementById('statRemain');
+  const fill = document.getElementById('budgetFill');
+  if(t.budget.limit > 0){
+    const remain = t.budget.limit - total;
+    remainEl.textContent = money(remain);
+    remainEl.classList.toggle('over', remain < 0);
+    fill.style.width = Math.min(100, total/t.budget.limit*100)+'%';
+    fill.classList.toggle('over', remain < 0);
+  }else{
+    remainEl.textContent = '—'; remainEl.classList.remove('over');
+    fill.style.width = '0%'; fill.classList.remove('over');
+  }
+  const tbody = document.getElementById('budgetRows');
+  tbody.innerHTML = '';
+  t.budget.rows.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><select>${CATS.map(c=>`<option value="${c.id}" ${c.id===r.cat?'selected':''}>${c.emoji} ${c.name}</option>`).join('')}</select></td>
+      <td><input value="${esc(r.name)}" placeholder="Item name"></td>
+      <td class="amt"><input type="number" min="0" value="${r.amount||''}" placeholder="0"></td>
+      <td><button class="rm" title="Remove">✕</button></td>`;
+    const [sel, name, amt] = [tr.querySelector('select'), tr.querySelectorAll('input')[0], tr.querySelectorAll('input')[1]];
+    sel.onchange = ()=>{ r.cat = sel.value; touch(); };
+    name.onchange = ()=>{ r.name = name.value; touch(); };
+    amt.onchange = ()=>{ r.amount = Number(amt.value)||0; touch(); renderBudget(); };
+    tr.querySelector('.rm').onclick = ()=>{
+      t.budget.rows = t.budget.rows.filter(x=>x.id!==r.id);
+      touch(); renderBudget();
+    };
+    tbody.appendChild(tr);
+  });
+}
+function addBudgetRow(){
+  getTrip().budget.rows.push({id:uid(), cat:'other', name:'', amount:0});
+  touch(); renderBudget();
+}
+function setBudgetLimit(v){ getTrip().budget.limit = Number(v)||0; touch(); renderBudget(); }
+function manualSave(){ persist(); pushNow(); toast('Saved ✓'); }
+
+/* ================= Export / Import ================= */
+function exportTrip(){
+  const t = getTrip();
+  const blob = new Blob([JSON.stringify(t, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = t.name.replace(/[\\/:*?"<>|]/g,'_') + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importTrip(){ document.getElementById('importFile').click(); }
+function handleImportFile(input){
+  const f = input.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{
+      const t = JSON.parse(reader.result);
+      if(!t.days || !t.budget) throw new Error('format');
+      t.id = uid(); t.syncCode = null; t.updatedAt = Date.now();
+      state.trips.push(t);
+      persist(); renderHome();
+      toast(`Imported "${t.name}"`);
+    }catch{ toast('Invalid file format'); }
+  };
+  reader.readAsText(f);
+  input.value = '';
+}
+
+/* ================= Cloud sync (collaboration) ================= */
+function serverUrl(){ return (state.server||'').replace(/\/+$/,''); }
+function openShare(){
+  const t = getTrip();
+  document.getElementById('shServer').value = state.server || '';
+  document.getElementById('shActive').classList.toggle('hidden', !t.syncCode);
+  document.getElementById('shInactive').classList.toggle('hidden', !!t.syncCode);
+  if(t.syncCode) document.getElementById('shCode').textContent = t.syncCode;
+  document.getElementById('shareModal').classList.remove('hidden');
+}
+function saveServerField(){
+  state.server = document.getElementById('shServer').value.trim();
+  persist();
+}
+async function createShare(){
+  saveServerField();
+  if(!serverUrl()){ toast('Please enter a sync server URL first'); return; }
+  const t = getTrip();
+  const code = Array.from({length:6}, ()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+  t.syncCode = code;
+  t.updatedAt = Date.now();
+  persist();
+  const ok = await pushNow();
+  if(ok){
+    openShare(); renderTrip();
+    toast('Share code created!');
+  }else{
+    t.syncCode = null; persist();
+    toast('Could not reach the sync server — check the URL');
+  }
+}
+async function joinShare(){
+  saveServerField();
+  if(!serverUrl()){ toast('Please enter a sync server URL first'); return; }
+  const code = document.getElementById('shJoinCode').value.trim().toUpperCase();
+  if(code.length !== 6){ toast('Share codes are 6 characters'); return; }
+  try{
+    const res = await fetch(serverUrl()+'/'+code);
+    if(!res.ok) throw new Error();
+    const remote = await res.json();
+    const t = getTrip();
+    // Replace the current trip with the cloud copy and attach the share code
+    Object.assign(t, remote.trip, {id: t.id, syncCode: code});
+    persist(); renderTrip();
+    closeModal('shareModal');
+    toast('Joined the shared trip!');
+  }catch{ toast('Code not found — please double-check'); }
+}
+function stopShare(){
+  const t = getTrip();
+  t.syncCode = null;
+  persist(); renderTrip(); openShare();
+}
+function copyShareCode(){
+  navigator.clipboard.writeText(getTrip().syncCode).then(()=>toast('Share code copied'));
+}
+/* Upload: debounced push 2s after the last change */
+function schedulePush(){
+  const t = getTrip();
+  if(!t || !t.syncCode || !serverUrl()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushNow, 2000);
+}
+async function pushNow(){
+  const t = getTrip();
+  if(!t || !t.syncCode || !serverUrl()) return false;
+  try{
+    const res = await fetch(serverUrl()+'/'+t.syncCode, {
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({updatedAt: t.updatedAt, trip: stripForSync(t)}),
+    });
+    return res.ok;
+  }catch{ return false; }
+}
+function stripForSync(t){
+  const c = JSON.parse(JSON.stringify(t));
+  delete c.id; delete c.syncCode;
+  return c;
+}
+/* Download: check the cloud every 10s (last write wins) */
+function startSyncLoop(){
+  stopSyncLoop();
+  syncTimer = setInterval(async ()=>{
+    const t = getTrip();
+    if(!t || !t.syncCode || !serverUrl()) return;
+    // Pause overwrites while the user is editing to avoid interrupting input
+    if(!document.getElementById('itemModal').classList.contains('hidden')) return;
+    if(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+    try{
+      const res = await fetch(serverUrl()+'/'+t.syncCode);
+      if(!res.ok) return;
+      const remote = await res.json();
+      if(remote.updatedAt > t.updatedAt){
+        Object.assign(t, remote.trip, {id: t.id, syncCode: t.syncCode, updatedAt: remote.updatedAt});
+        persist(); renderTrip();
+        toast('☁️ Synced updates from your travel buddies');
+      }
+    }catch{ /* offline — skip silently */ }
+  }, 10000);
+}
+function stopSyncLoop(){ clearInterval(syncTimer); syncTimer=null; clearTimeout(pushTimer); }
+
+/* ================= Init ================= */
+document.querySelectorAll('.overlay').forEach(ov=>{
+  ov.addEventListener('mousedown', e=>{ if(e.target===ov) ov.classList.add('hidden'); });
+});
+document.getElementById('shServer').addEventListener('change', saveServerField);
+
+if(state.trips.length === 0){
+  // First visit: seed a sample trip that doubles as a template
+  state.trips.push({
+    id: uid(), name:'Okinawa Summer Getaway (sample)', startDate: fmtYMD(new Date()),
+    days:[
+      {items:[
+        {id:uid(), time:'10:30', title:'Arrive at Naha Airport', cat:'move', note:'Pick up pocket WiFi & rental car', cost:1200},
+        {id:uid(), time:'12:30', title:'Danbo Ramen lunch', cat:'food', note:'Near Makishi Station — expect a queue', cost:300},
+        {id:uid(), time:'15:00', title:'Kokusai Street shopping', cat:'shop', note:'', cost:1000},
+        {id:uid(), time:'18:00', title:'Check in — ocean-view hotel', cat:'stay', note:'Breakfast included', cost:3500},
+      ]},
+      {items:[
+        {id:uid(), time:'09:00', title:'Churaumi Aquarium', cat:'sight', note:'Whale shark feeding at 15:00', cost:650},
+        {id:uid(), time:'13:00', title:'Kajinho pizza lunch', cat:'food', note:'Hilltop old house, sea-view seats', cost:450},
+        {id:uid(), time:'16:00', title:'Kouri Bridge', cat:'sight', note:'', cost:0},
+      ]},
+      {items:[
+        {id:uid(), time:'10:00', title:'Senaga Island — Umikaji Terrace', cat:'sight', note:'Watch planes take off & land', cost:0},
+        {id:uid(), time:'14:30', title:'Return car, head to airport', cat:'move', note:'', cost:0},
+      ]},
+    ],
+    budget:{ limit:30000, rows:[
+      {id:uid(), cat:'move', name:'Round-trip flights', amount:8000},
+      {id:uid(), cat:'move', name:'Car rental (3 days)', amount:3600},
+      {id:uid(), cat:'other', name:'Travel insurance', amount:500},
+    ]},
+    syncCode:null, updatedAt: Date.now(),
+  });
+  persist();
+}
+renderHome();
+</script>
+</body>
+</html>
