@@ -31,6 +31,7 @@
   input,select,textarea{font-family:inherit; font-size:14px; color:var(--ink);
     border:1.5px solid var(--aqua-200); border-radius:10px; padding:8px 10px; background:var(--white); outline:none;}
   input:focus,select:focus,textarea:focus{border-color:var(--aqua-400); box-shadow:0 0 0 3px rgba(92,200,221,.18);}
+  input[type=checkbox]{width:16px; height:16px; padding:0; accent-color:var(--aqua-500); cursor:pointer; vertical-align:middle;}
 
   .btn{display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:999px;
     font-size:14px; font-weight:600; transition:.18s; white-space:nowrap;}
@@ -255,7 +256,8 @@
       <h2>💰 Budget</h2>
       <div class="budget-top">
         <label>Budget limit <input id="budgetLimit" type="number" min="0" placeholder="e.g. 30000" onchange="setBudgetLimit(this.value)"></label>
-        <label>👥 Travelers <input id="travelers" type="number" min="1" max="99" style="width:70px" onchange="setTravelers(this.value)"></label>
+        <label>👥 Travelers <input id="travelers" type="number" min="1" max="20" style="width:70px" onchange="setTravelers(this.value)"></label>
+        <div id="memberNames" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
         <div class="progress"><div id="budgetFill" class="fill"></div></div>
       </div>
       <div class="budget-stats">
@@ -263,10 +265,10 @@
         <div class="stat"><div class="lb">Other expenses</div><div class="v" id="statExtra">$0</div></div>
         <div class="stat"><div class="lb">Total</div><div class="v" id="statTotal">$0</div></div>
         <div class="stat"><div class="lb">Remaining</div><div class="v" id="statRemain">—</div></div>
-        <div class="stat"><div class="lb" id="statPerLb">Per person</div><div class="v" id="statPerPerson">$0</div></div>
+        <span id="memberStats" style="display:contents"></span>
       </div>
       <table class="budget">
-        <thead><tr><th style="width:120px">Category</th><th>Item</th><th style="width:120px">Pricing</th><th style="width:110px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
+        <thead><tr><th style="width:26px"></th><th style="width:110px">Category</th><th>Item</th><th style="width:110px">Pricing</th><th style="width:100px">Who</th><th style="width:100px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
         <tbody id="budgetRows"></tbody>
       </table>
       <div style="margin-top:14px; display:flex; gap:10px;">
@@ -321,11 +323,12 @@
     <div class="field"><label>Category</label><div id="itCat" class="cat-picker"></div></div>
     <div class="field"><label>Notes</label><textarea id="itNote" placeholder="Address, reservations, tips…"></textarea></div>
     <div class="field-row">
-      <div class="field"><label>Cost ($, auto-added to budget)</label><input id="itCost" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Cost ($)</label><input id="itCost" type="number" min="0" placeholder="0"></div>
       <div class="field"><label>Pricing</label><select id="itPer">
         <option value="total">Total (group)</option>
         <option value="person">Per person</option>
       </select></div>
+      <div class="field"><label>Who pays</label><select id="itWho"></select></div>
     </div>
     <div class="foot">
       <button id="itDelete" class="btn btn-danger" onclick="deleteItemFromModal()">Delete</button>
@@ -624,6 +627,12 @@ function renderBoard(){
   addBtn.onclick = addDay;
   board.appendChild(addBtn);
 }
+/* Suffix after a cost: "×N" for everyone per-person prices, "· A" for a single payer */
+function buildCostTag(it){
+  const t = getTrip();
+  if(!isForAll(it.who)) return ' · '+esc(membersOf(t)[it.who] ?? '?');
+  return it.per==='person' ? ' ×'+travelersOf(t) : '';
+}
 function buildItemRow(it, di){
   const cat = CATS.find(c=>c.id===it.cat) || CATS[CATS.length-1];
   const el = document.createElement('div');
@@ -638,7 +647,7 @@ function buildItemRow(it, di){
       <div class="ttl">${esc(it.title)}</div>
       ${it.note ? `<div class="note">${esc(it.note)}</div>` : ''}
     </div>
-    ${it.cost ? `<span class="cost">${money(it.cost)}${it.per==='person' ? ' ×'+travelersOf(getTrip()) : ''}</span>` : ''}`;
+    ${it.cost ? `<span class="cost">${money(it.cost)}${buildCostTag(it)}</span>` : ''}`;
   el.onclick = ()=>openItemModal(di, it.id);
   el.addEventListener('dragstart', e=>{
     e.dataTransfer.setData('text/plain', JSON.stringify({itemId: it.id, fromDay: di}));
@@ -713,6 +722,10 @@ function openItemModal(dayIdx, itemId){
   document.getElementById('itNote').value = it?.note || '';
   document.getElementById('itCost').value = it?.cost || '';
   document.getElementById('itPer').value = it?.per || 'total';
+  const whoSel = document.getElementById('itWho');
+  whoSel.innerHTML = '<option value="all">Everyone</option>' +
+    membersOf(t).map((m,i)=>`<option value="${i}">${esc(m)}</option>`).join('');
+  whoSel.value = isForAll(it?.who) ? 'all' : String(it.who);
   document.getElementById('itDelete').style.visibility = it ? 'visible' : 'hidden';
   const daySel = document.getElementById('itDay');
   daySel.innerHTML = t.days.map((_,i)=>`<option value="${i}">Day ${i+1} · ${fmtDay(dayDate(t,i))}</option>`).join('');
@@ -742,6 +755,7 @@ function saveItemFromModal(){
     note: document.getElementById('itNote').value.trim(),
     cost: Number(document.getElementById('itCost').value)||0,
     per: document.getElementById('itPer').value,
+    who: (v=>v==='all' ? 'all' : Number(v))(document.getElementById('itWho').value),
     cat: document.querySelector('#itCat button.on')?.dataset.cat || 'sight',
   };
   const targetDay = Number(document.getElementById('itDay').value);
@@ -768,23 +782,74 @@ function deleteItemFromModal(){
 }
 
 /* ---------- Budget ---------- */
-function travelersOf(t){ return Math.max(1, Number(t.travelers)||1); }
-/* Per-person prices count once per traveler; group prices count once */
-function effCost(amount, per, t){ return (Number(amount)||0) * (per==='person' ? travelersOf(t) : 1); }
-function itineraryTotal(t){
-  return t.days.reduce((s,d)=>s + d.items.reduce((x,i)=>x+effCost(i.cost,i.per,t),0), 0);
+function membersOf(t){
+  if(!Array.isArray(t.members) || !t.members.length){
+    const n = Math.max(1, Number(t.travelers)||1);
+    t.members = Array.from({length:n}, (_,i)=>String.fromCharCode(65+(i%26)));
+  }
+  return t.members;
 }
-function extraTotal(t){ return t.budget.rows.reduce((s,r)=>s+effCost(r.amount,r.per,t),0); }
+function travelersOf(t){ return membersOf(t).length; }
+function isForAll(who){ return who==null || who==='all'; }
+/* A who-index pointing at a removed traveler falls back to Everyone */
+function payerOf(who, t){ return (!isForAll(who) && Number(who) < travelersOf(t)) ? Number(who) : 'all'; }
+/* Per-person prices count once per traveler; single-payer prices count once */
+function effCost(amount, per, t, who){
+  const a = Number(amount)||0;
+  if(payerOf(who,t) !== 'all') return a;
+  return a * (per==='person' ? travelersOf(t) : 1);
+}
+/* How much traveler #idx owes: everyone-items split (per-person = full price,
+   total = split evenly); single-payer items land fully on that traveler */
+function shareOf(t, idx){
+  const N = travelersOf(t);
+  let s = 0;
+  const add = (amount, per, who)=>{
+    const a = Number(amount)||0;
+    if(!a) return;
+    const w = payerOf(who, t);
+    if(w==='all') s += per==='person' ? a : a/N;
+    else if(w===idx) s += a;
+  };
+  t.days.forEach(d=>d.items.forEach(i=>add(i.cost, i.per, i.who)));
+  t.budget.rows.forEach(r=>{ if(r.checked!==false) add(r.amount, r.per, r.who); });
+  return s;
+}
+function itineraryTotal(t){
+  return t.days.reduce((s,d)=>s + d.items.reduce((x,i)=>x+effCost(i.cost,i.per,t,i.who),0), 0);
+}
+function extraTotal(t){
+  return t.budget.rows.reduce((s,r)=>s + (r.checked===false ? 0 : effCost(r.amount,r.per,t,r.who)), 0);
+}
 function tripTotal(t){ return itineraryTotal(t)+extraTotal(t); }
 
 function renderBudget(){
   const t = getTrip();
   const it = itineraryTotal(t), ex = extraTotal(t), total = it+ex;
-  const n = travelersOf(t);
+  const n = travelersOf(t), members = membersOf(t);
   document.getElementById('budgetLimit').value = t.budget.limit || '';
   document.getElementById('travelers').value = n;
-  document.getElementById('statPerLb').textContent = `Per person (÷${n})`;
-  document.getElementById('statPerPerson').textContent = money(Math.round(total/n));
+  // Editable traveler names
+  const nameBox = document.getElementById('memberNames');
+  nameBox.innerHTML = '';
+  members.forEach((m,i)=>{
+    const inp = document.createElement('input');
+    inp.value = m; inp.style.width = '64px'; inp.title = 'Traveler name';
+    inp.onchange = ()=>{
+      members[i] = inp.value.trim() || String.fromCharCode(65+(i%26));
+      touch(); renderBoard(); renderBudget();
+    };
+    nameBox.appendChild(inp);
+  });
+  // Per-traveler share cards
+  const ms = document.getElementById('memberStats');
+  ms.innerHTML = '';
+  members.forEach((m,i)=>{
+    const d = document.createElement('div');
+    d.className = 'stat';
+    d.innerHTML = `<div class="lb">👤 ${esc(m)} pays</div><div class="v">${money(Math.round(shareOf(t,i)*10)/10)}</div>`;
+    ms.appendChild(d);
+  });
   document.getElementById('statItinerary').textContent = money(it);
   document.getElementById('statExtra').textContent = money(ex);
   document.getElementById('statTotal').textContent = money(total);
@@ -804,19 +869,30 @@ function renderBudget(){
   tbody.innerHTML = '';
   t.budget.rows.forEach(r=>{
     const tr = document.createElement('tr');
+    const on = r.checked !== false;
+    if(!on) tr.style.opacity = '.45';
     tr.innerHTML = `
+      <td><input type="checkbox" class="chk" ${on?'checked':''} title="Include in totals"></td>
       <td><select class="cat-sel">${CATS.map(c=>`<option value="${c.id}" ${c.id===r.cat?'selected':''}>${c.emoji} ${c.name}</option>`).join('')}</select></td>
       <td><input value="${esc(r.name)}" placeholder="Item name"></td>
       <td><select class="per-sel">
         <option value="total" ${r.per!=='person'?'selected':''}>Total</option>
-        <option value="person" ${r.per==='person'?'selected':''}>Per person ×${n}</option>
+        <option value="person" ${r.per==='person'?'selected':''}>Per person</option>
+      </select></td>
+      <td><select class="who-sel">
+        <option value="all" ${isForAll(r.who)?'selected':''}>Everyone</option>
+        ${members.map((m,i)=>`<option value="${i}" ${r.who===i?'selected':''}>${esc(m)}</option>`).join('')}
       </select></td>
       <td class="amt"><input type="number" min="0" value="${r.amount||''}" placeholder="0"></td>
       <td><button class="rm" title="Remove">✕</button></td>`;
-    const sel = tr.querySelector('.cat-sel'), perSel = tr.querySelector('.per-sel'),
-          name = tr.querySelectorAll('input')[0], amt = tr.querySelectorAll('input')[1];
+    const chk = tr.querySelector('.chk'), sel = tr.querySelector('.cat-sel'),
+          perSel = tr.querySelector('.per-sel'), whoSel = tr.querySelector('.who-sel'),
+          name = tr.querySelectorAll('input[type=text], input:not([type=checkbox]):not([type=number])')[0],
+          amt = tr.querySelector('input[type=number]');
+    chk.onchange = ()=>{ r.checked = chk.checked; touch(); renderBudget(); };
     sel.onchange = ()=>{ r.cat = sel.value; touch(); };
     perSel.onchange = ()=>{ r.per = perSel.value; touch(); renderBudget(); };
+    whoSel.onchange = ()=>{ r.who = whoSel.value==='all' ? 'all' : Number(whoSel.value); touch(); renderBudget(); };
     name.onchange = ()=>{ r.name = name.value; touch(); };
     amt.onchange = ()=>{ r.amount = Number(amt.value)||0; touch(); renderBudget(); };
     tr.querySelector('.rm').onclick = ()=>{
@@ -831,7 +907,15 @@ function addBudgetRow(){
   touch(); renderBudget();
 }
 function setBudgetLimit(v){ getTrip().budget.limit = Number(v)||0; touch(); renderBudget(); }
-function setTravelers(v){ getTrip().travelers = Math.max(1, Math.min(99, Number(v)||1)); touch(); renderBoard(); renderBudget(); }
+function setTravelers(v){
+  const t = getTrip();
+  const n = Math.max(1, Math.min(20, Number(v)||1));
+  const m = membersOf(t);
+  while(m.length < n) m.push(String.fromCharCode(65+(m.length%26)));
+  m.length = n;
+  t.travelers = n;
+  touch(); renderBoard(); renderBudget();
+}
 function manualSave(){ persist(); pushNow(); toast('Saved ✓'); }
 
 /* ================= Export / Import ================= */
