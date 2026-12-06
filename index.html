@@ -91,7 +91,7 @@
   .trip-hero .bg{position:absolute; inset:0; background-size:cover; background-position:center;}
   .trip-hero .shade{position:absolute; inset:0;
     background:linear-gradient(180deg, rgba(15,50,60,.18), transparent 30%, rgba(8,34,44,.8));}
-  .trip-hero > *:not(.bg):not(.shade):not(.cover-btn){position:relative;}
+  .trip-hero > *:not(.bg):not(.shade):not(.cover-actions):not(.repo-hint){position:relative;}
   .trip-hero .kicker{font-size:13px; letter-spacing:3px; font-weight:700; opacity:.92; text-transform:uppercase;}
   .trip-hero input.title{font-size:32px; font-weight:800; color:#fff; border:1.5px solid transparent;
     background:transparent; padding:2px 8px 2px 0; border-radius:10px; width:100%; max-width:640px;
@@ -100,7 +100,20 @@
   .trip-hero .sub{display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap; font-size:13.5px; text-shadow:0 1px 6px rgba(0,0,0,.4);}
   .trip-hero input[type=date]{background:rgba(255,255,255,.18); border-color:rgba(255,255,255,.45);
     color:#fff; padding:5px 9px; font-size:13px; backdrop-filter:blur(6px); color-scheme:dark;}
-  .trip-hero .cover-btn{position:absolute; top:14px; right:14px;}
+  .trip-hero .cover-actions{position:absolute; top:14px; right:14px; display:flex; gap:8px; z-index:2;}
+  .trip-hero .repo-only{display:none;}
+  .trip-hero .repo-hint{display:none; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    background:rgba(8,34,44,.6); color:#fff; font-weight:700; font-size:14px; padding:8px 18px;
+    border-radius:999px; pointer-events:none; backdrop-filter:blur(4px); z-index:1;}
+  /* Reposition mode: drag anywhere on the banner to move the photo */
+  .trip-hero.repositioning{cursor:grab; touch-action:none; outline:3px dashed rgba(255,255,255,.8); outline-offset:-8px;}
+  .trip-hero.repositioning:active{cursor:grabbing;}
+  .trip-hero.repositioning .repo-hint{display:block;}
+  .trip-hero.repositioning .repo-only{display:inline-flex;}
+  .trip-hero.repositioning .normal-only{display:none;}
+  .trip-hero.repositioning > *:not(.bg):not(.shade):not(.cover-actions):not(.repo-hint){opacity:.3; pointer-events:none;}
+  .pc-btn.solid{background:#fff; color:var(--aqua-800); border-color:#fff;}
+  .pc-btn.solid:hover{background:var(--aqua-50);}
   .sync-badge{display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:3px 10px;
     border-radius:999px; background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.4);
     color:#fff; font-weight:600; backdrop-filter:blur(6px);}
@@ -210,7 +223,7 @@
 
   /* ---------- Read-only (shared view link) ---------- */
   body.readonly .del-day, body.readonly .add-item, body.readonly .add-day-btn,
-  body.readonly .cover-btn, body.readonly .rm, body.readonly #budgetActions,
+  body.readonly .cover-actions, body.readonly .rm, body.readonly #budgetActions,
   body.readonly .note-inp:placeholder-shown{display:none !important;}
   body.readonly .item-row{cursor:default;}
   body.readonly .section select:disabled,
@@ -267,7 +280,13 @@
     <div id="tripHero" class="trip-hero">
       <div class="bg" id="heroBg"></div>
       <div class="shade"></div>
-      <button class="pc-btn cover-btn" onclick="openCoverModal()">🖼 Change cover</button>
+      <div class="repo-hint">✋ Drag the photo to reposition</div>
+      <div class="cover-actions">
+        <button class="pc-btn normal-only" onclick="startReposition()">↕ Reposition</button>
+        <button class="pc-btn normal-only" onclick="openCoverModal()">🖼 Change cover</button>
+        <button class="pc-btn repo-only" onclick="finishReposition(false)">Cancel</button>
+        <button class="pc-btn solid repo-only" onclick="finishReposition(true)">✓ Done</button>
+      </div>
       <div class="kicker" id="heroKicker"></div>
       <input id="tripTitle" class="title" onchange="renameTrip(this.value)">
       <div class="sub">
@@ -444,6 +463,8 @@ const COVER_PRESETS = [
 ];
 function randomCover(){ return COVER_PRESETS[Math.floor(Math.random()*COVER_PRESETS.length)]; }
 function coverOf(t, idx){ return t.cover || COVER_PRESETS[(idx||0) % COVER_PRESETS.length]; }
+/* Saved focal point of the cover, as CSS background-position percentages */
+function coverPosOf(t){ const p = t.coverPos || {}; return `${p.x ?? 50}% ${p.y ?? 50}%`; }
 
 /* Share links: ?view=<viewId> opens one trip read-only, ?join=<code> opens it for editing */
 const PARAMS = new URLSearchParams(location.search);
@@ -529,6 +550,7 @@ function renderHome(){
         </div>
       </div>`;
     card.querySelector('.bg').style.backgroundImage = `url("${coverOf(t,idx)}")`;
+    card.querySelector('.bg').style.backgroundPosition = coverPosOf(t);
     card.onclick = ()=>openTrip(t.id);
     card.querySelector('[data-act=dup]').onclick = (e)=>{ e.stopPropagation(); duplicateTrip(t.id); };
     card.querySelector('[data-act=del]').onclick = (e)=>{
@@ -595,6 +617,7 @@ function openTrip(id){
   startSyncLoop();
 }
 function goHome(){
+  if(repo) finishReposition(false);
   currentTripId = null;
   stopSyncLoop();
   document.getElementById('tripView').classList.add('hidden');
@@ -608,6 +631,7 @@ function renderTrip(){
   if(!t){ goHome(); return; }
   const idx = state.trips.indexOf(t);
   document.getElementById('heroBg').style.backgroundImage = `url("${coverOf(t,idx)}")`;
+  document.getElementById('heroBg').style.backgroundPosition = coverPosOf(t);
   document.getElementById('heroKicker').textContent =
     `${t.days.length} day${t.days.length>1?'s':''} trip`;
   document.getElementById('tripTitle').value = t.name;
@@ -699,10 +723,69 @@ async function handleCoverFile(input){
     toast("Couldn't read that image. Try a JPG or PNG");
   }
 }
+/* ---------- Reposition cover (drag on the banner) ---------- */
+let repo = null; // {orig, pos:{x,y}, iw, ih, drag}
+function loadImage(url){
+  return new Promise((res, rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = url; });
+}
+async function startReposition(){
+  const t = getTrip();
+  let img;
+  try{ img = await loadImage(coverOf(t, state.trips.indexOf(t))); }
+  catch{ toast("Couldn't load the cover photo"); return; }
+  repo = {
+    orig: t.coverPos ? {...t.coverPos} : null,
+    pos: {x: t.coverPos?.x ?? 50, y: t.coverPos?.y ?? 50},
+    iw: img.naturalWidth, ih: img.naturalHeight, drag: null,
+  };
+  document.getElementById('tripHero').classList.add('repositioning');
+}
+function finishReposition(save){
+  if(!repo) return;
+  const t = getTrip();
+  document.getElementById('tripHero').classList.remove('repositioning');
+  if(save && t){
+    t.coverPos = {x: Math.round(repo.pos.x*10)/10, y: Math.round(repo.pos.y*10)/10};
+    touch();
+    toast('Cover position saved ✓');
+  }
+  repo = null;
+  if(t) document.getElementById('heroBg').style.backgroundPosition = coverPosOf(t);
+}
+(function bindRepositionDrag(){
+  const hero = document.getElementById('tripHero');
+  const bg = document.getElementById('heroBg');
+  const clamp = v => Math.max(0, Math.min(100, v));
+  hero.addEventListener('pointerdown', e=>{
+    if(!repo || e.target.closest('.cover-actions')) return;
+    repo.drag = {sx: e.clientX, sy: e.clientY, x: repo.pos.x, y: repo.pos.y};
+    hero.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  hero.addEventListener('pointermove', e=>{
+    if(!repo || !repo.drag) return;
+    // With background-size:cover, only the overflowing axis can move.
+    // Moving the pointer right drags the photo right, i.e. a lower x%.
+    const cw = bg.clientWidth, ch = bg.clientHeight;
+    const s = Math.max(cw/repo.iw, ch/repo.ih);
+    const ox = repo.iw*s - cw, oy = repo.ih*s - ch;
+    if(ox > 0.5) repo.pos.x = clamp(repo.drag.x - (e.clientX - repo.drag.sx)/ox*100);
+    if(oy > 0.5) repo.pos.y = clamp(repo.drag.y - (e.clientY - repo.drag.sy)/oy*100);
+    bg.style.backgroundPosition = `${repo.pos.x}% ${repo.pos.y}%`;
+  });
+  const end = ()=>{ if(repo) repo.drag = null; };
+  hero.addEventListener('pointerup', end);
+  hero.addEventListener('pointercancel', end);
+  document.addEventListener('keydown', e=>{ if(repo && e.key==='Escape') finishReposition(false); });
+})();
 function saveCover(){
   const typed = document.getElementById('coverUrl').value.trim();
   const url = typed || pendingCover;
-  if(url){ getTrip().cover = url; touch(); }
+  if(url){
+    const t = getTrip();
+    if(url !== t.cover) delete t.coverPos; // a new photo starts centred
+    t.cover = url; touch();
+  }
   closeModal('coverModal');
   renderTrip();
 }
@@ -1192,6 +1275,7 @@ function startSyncLoop(){
     if(!t || !t.syncCode || !serverUrl()) return;
     // Pause overwrites while the user is editing to avoid interrupting input
     if(!document.getElementById('itemModal').classList.contains('hidden')) return;
+    if(repo) return; // don't yank the photo while it's being repositioned
     if(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
     try{
       const res = await fetch(serverUrl()+'/'+t.syncCode);
