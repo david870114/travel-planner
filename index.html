@@ -192,6 +192,10 @@
     background-size:cover; background-position:center; transition:.15s;}
   .cover-grid button:hover{transform:scale(1.03);}
   .cover-grid button.on{border-color:var(--aqua-500); box-shadow:0 0 0 3px rgba(92,200,221,.3);}
+  .cover-preview{margin-top:10px; aspect-ratio:16/7; border-radius:12px; background-size:cover; background-position:center;
+    border:2.5px solid var(--aqua-500); box-shadow:0 0 0 3px rgba(92,200,221,.3); position:relative;}
+  .cover-preview span{position:absolute; left:8px; bottom:8px; background:rgba(255,255,255,.9); color:var(--aqua-800);
+    font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px;}
   .share-code-box{background:var(--aqua-50); border:1.5px dashed var(--aqua-300); border-radius:12px;
     padding:14px; text-align:center; margin:10px 0;}
   .share-code-box .code{font-size:26px; font-weight:800; letter-spacing:6px; color:var(--aqua-700); font-family:Consolas,monospace;}
@@ -323,6 +327,12 @@
 <div id="coverModal" class="overlay hidden">
   <div class="modal">
     <h3>🖼 Cover Photo</h3>
+    <div class="field">
+      <button type="button" class="btn btn-primary" style="width:100%; justify-content:center" onclick="document.getElementById('coverFile').click()">📷 Upload your own photo</button>
+      <input id="coverFile" type="file" accept="image/*" class="hidden" onchange="handleCoverFile(this)">
+      <div id="coverPreview" class="cover-preview hidden"></div>
+    </div>
+    <p class="hint" style="margin:4px 0 10px">Or pick one of ours:</p>
     <div id="coverGrid" class="cover-grid"></div>
     <div class="field"><label>Or paste an image URL</label><input id="coverUrl" placeholder="https://…"></div>
     <div class="foot">
@@ -454,7 +464,12 @@ function load(){
 }
 function persist(){
   if(READONLY) return; // a view link never writes to the viewer's own trips
-  localStorage.setItem(LS_KEY, JSON.stringify(state));
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+  }catch(e){
+    toast('⚠️ Browser storage is full: remove some trips or uploaded photos');
+    return;
+  }
   const h = document.getElementById('saveHint');
   h.classList.add('show');
   clearTimeout(persist._t);
@@ -615,8 +630,17 @@ function renameTrip(v){ const t=getTrip(); t.name = v.trim()||'Untitled Trip'; t
 function changeStartDate(v){ if(!v) return; const t=getTrip(); t.startDate=v; touch(); renderTrip(); }
 
 /* ---------- Cover modal ---------- */
+let pendingCover = null; // what Save will apply: preset URL, pasted URL or uploaded data URL
+function isUpload(url){ return typeof url === 'string' && url.startsWith('data:image/'); }
+function showCoverPreview(dataUrl){
+  const pv = document.getElementById('coverPreview');
+  pv.classList.toggle('hidden', !dataUrl);
+  pv.style.backgroundImage = dataUrl ? `url("${dataUrl}")` : '';
+  pv.innerHTML = dataUrl ? '<span>📷 Your photo</span>' : '';
+}
 function openCoverModal(){
   const t = getTrip();
+  pendingCover = t.cover || null;
   const grid = document.getElementById('coverGrid');
   grid.innerHTML = '';
   COVER_PRESETS.forEach(url=>{
@@ -627,16 +651,58 @@ function openCoverModal(){
     b.onclick = ()=>{
       grid.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
       b.classList.add('on');
+      pendingCover = url;
       document.getElementById('coverUrl').value = url;
+      showCoverPreview(null);
     };
     grid.appendChild(b);
   });
-  document.getElementById('coverUrl').value = t.cover || '';
+  document.getElementById('coverUrl').value = isUpload(t.cover) ? '' : (t.cover || '');
+  showCoverPreview(isUpload(t.cover) ? t.cover : null);
   document.getElementById('coverModal').classList.remove('hidden');
 }
+/* Shrink a photo so it fits in local storage and in the sync payload:
+   try smaller sizes / lower JPEG quality until the data URL is under ~180KB */
+async function compressImage(file){
+  const src = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((res, rej)=>{
+      const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = src;
+    });
+    const LIMIT = 180 * 1024;
+    for(const max of [1600, 1280, 1024, 800, 640]){
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      for(const q of [0.82, 0.72, 0.62, 0.52]){
+        const d = c.toDataURL('image/jpeg', q);
+        if(d.length <= LIMIT) return d;
+      }
+    }
+    throw new Error('still too large');
+  }finally{ URL.revokeObjectURL(src); }
+}
+async function handleCoverFile(input){
+  const f = input.files[0];
+  input.value = '';
+  if(!f) return;
+  try{
+    toast('Processing photo…');
+    pendingCover = await compressImage(f);
+    document.getElementById('coverGrid').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    document.getElementById('coverUrl').value = '';
+    showCoverPreview(pendingCover);
+    toast('Photo ready, press Save ✓');
+  }catch{
+    toast("Couldn't read that image. Try a JPG or PNG");
+  }
+}
 function saveCover(){
-  const url = document.getElementById('coverUrl').value.trim();
-  if(url) { getTrip().cover = url; touch(); }
+  const typed = document.getElementById('coverUrl').value.trim();
+  const url = typed || pendingCover;
+  if(url){ getTrip().cover = url; touch(); }
   closeModal('coverModal');
   renderTrip();
 }

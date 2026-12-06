@@ -20,7 +20,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
-const MAX_BYTES = 200 * 1024; // 200KB per trip
+const MAX_BYTES = 1024 * 1024; // 1MB per trip (room for an uploaded cover photo)
 const TTL = 60 * 60 * 24 * 90;
 const VIEW_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
