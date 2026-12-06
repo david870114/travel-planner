@@ -91,7 +91,7 @@
   .trip-hero .bg{position:absolute; inset:0; background-size:cover; background-position:center;}
   .trip-hero .shade{position:absolute; inset:0;
     background:linear-gradient(180deg, rgba(15,50,60,.18), transparent 30%, rgba(8,34,44,.8));}
-  .trip-hero > *:not(.bg):not(.shade){position:relative;}
+  .trip-hero > *:not(.bg):not(.shade):not(.cover-btn){position:relative;}
   .trip-hero .kicker{font-size:13px; letter-spacing:3px; font-weight:700; opacity:.92; text-transform:uppercase;}
   .trip-hero input.title{font-size:32px; font-weight:800; color:#fff; border:1.5px solid transparent;
     background:transparent; padding:2px 8px 2px 0; border-radius:10px; width:100%; max-width:640px;
@@ -166,6 +166,8 @@
   table.budget input:focus,table.budget select:focus{background:var(--white); border-color:var(--aqua-400);}
   table.budget .amt input{text-align:right;}
   table.budget .rm{color:#c9d8dc; font-size:15px; padding:2px 8px; border-radius:8px;}
+  table.budget .note-inp{font-size:12px; color:var(--ink-soft); padding:2px 8px; margin-top:-2px;}
+  table.budget .note-inp::placeholder{color:#c3d6db;}
   table.budget .rm:hover{color:var(--danger); background:#fdf0f1;}
 
   /* ---------- Modal ---------- */
@@ -194,6 +196,26 @@
     padding:14px; text-align:center; margin:10px 0;}
   .share-code-box .code{font-size:26px; font-weight:800; letter-spacing:6px; color:var(--aqua-700); font-family:Consolas,monospace;}
   .hint{font-size:12px; color:var(--ink-soft); line-height:1.6;}
+  .link-row{display:flex; gap:8px; align-items:center;}
+  .link-row input{flex:1; font-size:12.5px; background:var(--aqua-50); color:var(--aqua-800);}
+  .view-chip{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700;
+    color:var(--aqua-700); background:var(--aqua-100); padding:6px 14px; border-radius:999px;}
+  .empty-state{text-align:center; padding:90px 20px; color:var(--ink-soft);}
+  .empty-state .big{font-size:46px; margin-bottom:12px;}
+  .empty-state h2{color:var(--aqua-800); font-size:22px; margin-bottom:8px;}
+
+  /* ---------- Read-only (shared view link) ---------- */
+  body.readonly .del-day, body.readonly .add-item, body.readonly .add-day-btn,
+  body.readonly .cover-btn, body.readonly .rm, body.readonly #budgetActions,
+  body.readonly .note-inp:placeholder-shown{display:none !important;}
+  body.readonly .item-row{cursor:default;}
+  body.readonly .section select:disabled,
+  body.readonly .section input:not([type=checkbox]):disabled{background:transparent; border-color:transparent;
+    color:var(--ink); -webkit-text-fill-color:var(--ink); opacity:1; appearance:none; -webkit-appearance:none;}
+  body.readonly .section .note-inp:disabled{color:var(--ink-soft); -webkit-text-fill-color:var(--ink-soft);}
+  body.readonly .trip-hero input:disabled{color:#fff; -webkit-text-fill-color:#fff; opacity:1;}
+  body.readonly .trip-hero input.title:hover{border-color:transparent; background:transparent;}
+
   .toast{position:fixed; left:50%; bottom:34px; transform:translateX(-50%) translateY(20px); opacity:0;
     background:var(--ink); color:#fff; padding:10px 20px; border-radius:999px; font-size:14px;
     transition:.25s; z-index:200; pointer-events:none; box-shadow:0 8px 24px rgba(0,0,0,.2);}
@@ -214,6 +236,7 @@
     <div class="logo"><span class="wave">🌊</span>World Travelogue</div>
     <span id="saveHint" class="save-hint">✓ Saved</span>
     <div class="spacer"></div>
+    <span id="viewChip" class="view-chip hidden">👀 View only</span>
     <div id="tripBarBtns" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
       <button class="btn btn-ghost btn-sm" onclick="openShare()">👥 Collaborate</button>
       <button class="btn btn-ghost btn-sm" onclick="exportTrip()">⬇ Export</button>
@@ -271,7 +294,7 @@
         <thead><tr><th style="width:26px"></th><th style="width:110px">Category</th><th>Item</th><th style="width:110px">Pricing</th><th style="width:100px">Who</th><th style="width:100px" class="amt">Amount</th><th style="width:40px"></th></tr></thead>
         <tbody id="budgetRows"></tbody>
       </table>
-      <div style="margin-top:14px; display:flex; gap:10px;">
+      <div id="budgetActions" style="margin-top:14px; display:flex; gap:10px;">
         <button class="btn btn-ghost btn-sm" onclick="addBudgetRow()">＋ Add budget item</button>
         <button class="btn btn-primary btn-sm" onclick="manualSave()">💾 Save</button>
       </div>
@@ -353,6 +376,14 @@
         <div class="hint">Send this code to your travel buddies — they enter it to join and edit together</div>
         <div class="code" id="shCode"></div>
       </div>
+      <div class="field" style="margin-top:14px">
+        <label>👀 View-only link: they see this trip only, can't edit it or see your other trips</label>
+        <div class="link-row"><input id="shViewLink" readonly placeholder="Generating…"><button class="btn btn-ghost btn-sm" onclick="copyLink('shViewLink')">📋 Copy</button></div>
+      </div>
+      <div class="field">
+        <label>✏️ Edit link: opens straight into this trip, edits sync both ways</label>
+        <div class="link-row"><input id="shEditLink" readonly><button class="btn btn-ghost btn-sm" onclick="copyLink('shEditLink')">📋 Copy</button></div>
+      </div>
       <div class="foot">
         <button class="btn btn-danger btn-sm" onclick="stopShare()">Stop sharing</button>
         <span class="spacer"></span>
@@ -404,6 +435,11 @@ const COVER_PRESETS = [
 function randomCover(){ return COVER_PRESETS[Math.floor(Math.random()*COVER_PRESETS.length)]; }
 function coverOf(t, idx){ return t.cover || COVER_PRESETS[(idx||0) % COVER_PRESETS.length]; }
 
+/* Share links: ?view=<viewId> opens one trip read-only, ?join=<code> opens it for editing */
+const PARAMS = new URLSearchParams(location.search);
+const VIEW_ID = (PARAMS.get('view') || '').trim();
+const READONLY = !!VIEW_ID;
+
 let state = load();
 let currentTripId = null;
 let syncTimer = null;
@@ -417,6 +453,7 @@ function load(){
   return { trips: [], server: '' };
 }
 function persist(){
+  if(READONLY) return; // a view link never writes to the viewer's own trips
   localStorage.setItem(LS_KEY, JSON.stringify(state));
   const h = document.getElementById('saveHint');
   h.classList.add('show');
@@ -567,6 +604,12 @@ function renderTrip(){
   else badge.classList.add('hidden');
   renderBoard();
   renderBudget();
+  if(READONLY) applyReadonly();
+}
+/* Lock every control in the trip view: no edits, no drag, no item modal */
+function applyReadonly(){
+  document.querySelectorAll('#tripView input, #tripView select').forEach(el=>el.disabled = true);
+  document.querySelectorAll('#board .item-row').forEach(r=>{ r.draggable = false; r.onclick = null; });
 }
 function renameTrip(v){ const t=getTrip(); t.name = v.trim()||'Untitled Trip'; touch(); }
 function changeStartDate(v){ if(!v) return; const t=getTrip(); t.startDate=v; touch(); renderTrip(); }
@@ -874,7 +917,10 @@ function renderBudget(){
     tr.innerHTML = `
       <td><input type="checkbox" class="chk" ${on?'checked':''} title="Include in totals"></td>
       <td><select class="cat-sel">${CATS.map(c=>`<option value="${c.id}" ${c.id===r.cat?'selected':''}>${c.emoji} ${c.name}</option>`).join('')}</select></td>
-      <td><input value="${esc(r.name)}" placeholder="Item name"></td>
+      <td>
+        <input class="name-inp" value="${esc(r.name)}" placeholder="Item name">
+        <input class="note-inp" value="${esc(r.note||'')}" placeholder="📝 Note…">
+      </td>
       <td><select class="per-sel">
         <option value="total" ${r.per!=='person'?'selected':''}>Total</option>
         <option value="person" ${r.per==='person'?'selected':''}>Per person</option>
@@ -887,13 +933,14 @@ function renderBudget(){
       <td><button class="rm" title="Remove">✕</button></td>`;
     const chk = tr.querySelector('.chk'), sel = tr.querySelector('.cat-sel'),
           perSel = tr.querySelector('.per-sel'), whoSel = tr.querySelector('.who-sel'),
-          name = tr.querySelectorAll('input[type=text], input:not([type=checkbox]):not([type=number])')[0],
+          name = tr.querySelector('.name-inp'), note = tr.querySelector('.note-inp'),
           amt = tr.querySelector('input[type=number]');
     chk.onchange = ()=>{ r.checked = chk.checked; touch(); renderBudget(); };
     sel.onchange = ()=>{ r.cat = sel.value; touch(); };
     perSel.onchange = ()=>{ r.per = perSel.value; touch(); renderBudget(); };
     whoSel.onchange = ()=>{ r.who = whoSel.value==='all' ? 'all' : Number(whoSel.value); touch(); renderBudget(); };
     name.onchange = ()=>{ r.name = name.value; touch(); };
+    note.onchange = ()=>{ r.note = note.value.trim(); touch(); };
     amt.onchange = ()=>{ r.amount = Number(amt.value)||0; touch(); renderBudget(); };
     tr.querySelector('.rm').onclick = ()=>{
       t.budget.rows = t.budget.rows.filter(x=>x.id!==r.id);
@@ -949,13 +996,53 @@ function handleImportFile(input){
 
 /* ================= Cloud sync (collaboration) ================= */
 function serverUrl(){ return (state.server||DEFAULT_SYNC_SERVER).replace(/\/+$/,''); }
+function appUrl(){ return location.origin + location.pathname; }
+function fillShareLinks(){
+  const t = getTrip();
+  if(!t || !t.syncCode) return;
+  document.getElementById('shEditLink').value = appUrl() + '?join=' + t.syncCode;
+  const view = document.getElementById('shViewLink');
+  view.value = t.viewId ? appUrl() + '?view=' + t.viewId : '';
+  view.placeholder = t.viewId ? '' : 'Generating…';
+}
 function openShare(){
   const t = getTrip();
   document.getElementById('shServer').value = state.server || DEFAULT_SYNC_SERVER;
   document.getElementById('shActive').classList.toggle('hidden', !t.syncCode);
   document.getElementById('shInactive').classList.toggle('hidden', !!t.syncCode);
-  if(t.syncCode) document.getElementById('shCode').textContent = t.syncCode;
+  if(t.syncCode){
+    document.getElementById('shCode').textContent = t.syncCode;
+    fillShareLinks();
+    // Trips shared before view links existed get their view id on the next upload
+    if(!t.viewId) pushNow().then(()=>{
+      fillShareLinks();
+      if(!getTrip()?.viewId) document.getElementById('shViewLink').placeholder = 'Unavailable: sync server needs an update';
+    });
+  }
   document.getElementById('shareModal').classList.remove('hidden');
+}
+function copyLink(id){
+  const v = document.getElementById(id).value;
+  if(!v){ toast('Link not ready yet'); return; }
+  navigator.clipboard.writeText(v).then(()=>toast('Link copied 🔗'));
+}
+/* Edit link: add the shared trip to this browser (or reopen it) and open it */
+async function joinByCode(code){
+  if(!/^[A-Z0-9]{6}$/.test(code)) return false;
+  let t = state.trips.find(x=>x.syncCode===code);
+  if(!t){
+    try{
+      const res = await fetch(serverUrl()+'/'+code);
+      if(!res.ok) throw new Error(res.status);
+      const remote = await res.json();
+      t = {...remote.trip, id: uid(), syncCode: code, updatedAt: remote.updatedAt};
+      state.trips.push(t);
+      persist();
+    }catch{ toast('This share link is invalid or has expired'); return false; }
+  }
+  openTrip(t.id);
+  toast('Joined the shared trip ✏️');
+  return true;
 }
 function saveServerField(){
   state.server = document.getElementById('shServer').value.trim();
@@ -998,6 +1085,7 @@ async function joinShare(){
 function stopShare(){
   const t = getTrip();
   t.syncCode = null;
+  delete t.viewId;
   persist(); renderTrip(); openShare();
 }
 function copyShareCode(){
@@ -1019,12 +1107,15 @@ async function pushNow(){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({updatedAt: t.updatedAt, trip: stripForSync(t)}),
     });
-    return res.ok;
+    if(!res.ok) return false;
+    const out = await res.json().catch(()=>({}));
+    if(out.viewId && out.viewId !== t.viewId){ t.viewId = out.viewId; persist(); }
+    return true;
   }catch{ return false; }
 }
 function stripForSync(t){
   const c = JSON.parse(JSON.stringify(t));
-  delete c.id; delete c.syncCode;
+  delete c.id; delete c.syncCode; delete c.viewId;
   return c;
 }
 /* Download: check the cloud every 10s (last write wins) */
@@ -1056,7 +1147,7 @@ document.querySelectorAll('.overlay').forEach(ov=>{
 });
 document.getElementById('shServer').addEventListener('change', saveServerField);
 
-if(state.trips.length === 0){
+if(!READONLY && !PARAMS.get('join') && state.trips.length === 0){
   // First visit: seed a sample trip that doubles as a template (Japan, poster style)
   state.trips.push({
     id: uid(), name:'Japan Highlights (sample)', startDate: fmtYMD(new Date()),
@@ -1091,7 +1182,50 @@ if(state.trips.length === 0){
   });
   persist();
 }
-renderHome();
+
+/* View link: show only the shared trip, read-only, refreshed every 30s.
+   The viewer's own trips are never loaded into the page. */
+async function bootView(){
+  document.body.classList.add('readonly');
+  document.getElementById('homeView').classList.add('hidden');
+  document.getElementById('homeBarBtns').classList.add('hidden');
+  document.getElementById('viewChip').classList.remove('hidden');
+  const fetchShared = async ()=>{
+    const res = await fetch(serverUrl()+'/v/'+encodeURIComponent(VIEW_ID));
+    if(!res.ok) throw new Error(res.status);
+    return res.json();
+  };
+  try{
+    const remote = await fetchShared();
+    state = { trips: [{...remote.trip, id:'shared', updatedAt: remote.updatedAt}], server: state.server };
+    currentTripId = 'shared';
+    document.title = (remote.trip.name || 'Shared trip') + ' · World Travelogue';
+    document.getElementById('tripView').classList.remove('hidden');
+    renderTrip();
+    setInterval(async ()=>{
+      try{
+        const r = await fetchShared();
+        const t = getTrip();
+        if(r.updatedAt > t.updatedAt){ Object.assign(t, r.trip, {id:'shared', updatedAt: r.updatedAt}); renderTrip(); }
+      }catch{ /* offline: keep showing the last copy */ }
+    }, 30000);
+  }catch{
+    const main = document.querySelector('main');
+    main.innerHTML = `<div class="empty-state"><div class="big">🧭</div>
+      <h2>This trip link isn't available</h2>
+      <p>It may have been mistyped, or sharing was turned off.</p></div>`;
+  }
+}
+async function boot(){
+  if(READONLY){ await bootView(); return; }
+  const join = (PARAMS.get('join') || '').trim().toUpperCase();
+  if(join){
+    history.replaceState(null, '', location.pathname); // keep the code out of the address bar
+    if(await joinByCode(join)) return;
+  }
+  renderHome();
+}
+boot();
 </script>
 </body>
 </html>
