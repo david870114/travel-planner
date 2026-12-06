@@ -222,6 +222,9 @@
   .empty-state h2{color:var(--aqua-800); font-size:22px; margin-bottom:8px;}
 
   /* ---------- Read-only (shared view link) ---------- */
+  /* Guest (opened via an edit link): only the shared trip, no way back to a trip list */
+  body.guest #myTripsBtn, body.guest #collabBtn, body.guest #homeBarBtns, body.guest #homeView{display:none !important;}
+
   body.readonly .del-day, body.readonly .add-item, body.readonly .add-day-btn,
   body.readonly .cover-actions, body.readonly .rm, body.readonly #budgetActions,
   body.readonly .note-inp:placeholder-shown{display:none !important;}
@@ -255,9 +258,9 @@
     <div class="spacer"></div>
     <span id="viewChip" class="view-chip hidden">👀 View only</span>
     <div id="tripBarBtns" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="btn btn-ghost btn-sm" onclick="openShare()">👥 Collaborate</button>
+      <button id="collabBtn" class="btn btn-ghost btn-sm" onclick="openShare()">👥 Collaborate</button>
       <button class="btn btn-ghost btn-sm" onclick="exportTrip()">⬇ Export</button>
-      <button class="btn btn-ghost btn-sm" onclick="goHome()">🏝 My Trips</button>
+      <button id="myTripsBtn" class="btn btn-ghost btn-sm" onclick="goHome()">🏝 My Trips</button>
     </div>
     <div id="homeBarBtns" style="display:flex; gap:8px;">
       <button class="btn btn-ghost btn-sm" onclick="importTrip()">⬆ Import Trip</button>
@@ -470,6 +473,11 @@ function coverPosOf(t){ const p = t.coverPos || {}; return `${p.x ?? 50}% ${p.y 
 const PARAMS = new URLSearchParams(location.search);
 const VIEW_ID = (PARAMS.get('view') || '').trim();
 const READONLY = !!VIEW_ID;
+const JOIN_CODE = (PARAMS.get('join') || '').trim().toUpperCase();
+const GUEST = !READONLY && PARAMS.has('join');
+/* A guest's copy of the shared trip lives in its own storage slot, so it never
+   mixes with (or exposes) the trips in that browser's normal list */
+const STORE_KEY = GUEST ? 'wanderlog.shared.' + JOIN_CODE : LS_KEY;
 
 let state = load();
 let currentTripId = null;
@@ -478,7 +486,7 @@ let pushTimer = null;
 
 function load(){
   try{
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = localStorage.getItem(STORE_KEY);
     if(raw) return JSON.parse(raw);
   }catch(e){ console.warn('load failed', e); }
   return { trips: [], server: '' };
@@ -486,7 +494,7 @@ function load(){
 function persist(){
   if(READONLY) return; // a view link never writes to the viewer's own trips
   try{
-    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
   }catch(e){
     toast('⚠️ Browser storage is full: remove some trips or uploaded photos');
     return;
@@ -617,6 +625,7 @@ function openTrip(id){
   startSyncLoop();
 }
 function goHome(){
+  if(GUEST) return; // guests stay on the shared trip
   if(repo) finishReposition(false);
   currentTripId = null;
   stopSyncLoop();
@@ -1175,24 +1184,6 @@ function copyLink(id){
   if(!v){ toast('Link not ready yet'); return; }
   navigator.clipboard.writeText(v).then(()=>toast('Link copied 🔗'));
 }
-/* Edit link: add the shared trip to this browser (or reopen it) and open it */
-async function joinByCode(code){
-  if(!/^[A-Z0-9]{6}$/.test(code)) return false;
-  let t = state.trips.find(x=>x.syncCode===code);
-  if(!t){
-    try{
-      const res = await fetch(serverUrl()+'/'+code);
-      if(!res.ok) throw new Error(res.status);
-      const remote = await res.json();
-      t = {...remote.trip, id: uid(), syncCode: code, updatedAt: remote.updatedAt};
-      state.trips.push(t);
-      persist();
-    }catch{ toast('This share link is invalid or has expired'); return false; }
-  }
-  openTrip(t.id);
-  toast('Joined the shared trip ✏️');
-  return true;
-}
 function saveServerField(){
   state.server = document.getElementById('shServer').value.trim();
   persist();
@@ -1297,7 +1288,7 @@ document.querySelectorAll('.overlay').forEach(ov=>{
 });
 document.getElementById('shServer').addEventListener('change', saveServerField);
 
-if(!READONLY && !PARAMS.get('join') && state.trips.length === 0){
+if(!READONLY && !GUEST && state.trips.length === 0){
   // First visit: seed a sample trip that doubles as a template (Japan, poster style)
   state.trips.push({
     id: uid(), name:'Japan Highlights (sample)', startDate: fmtYMD(new Date()),
@@ -1359,20 +1350,36 @@ async function bootView(){
         if(r.updatedAt > t.updatedAt){ Object.assign(t, r.trip, {id:'shared', updatedAt: r.updatedAt}); renderTrip(); }
       }catch{ /* offline: keep showing the last copy */ }
     }, 30000);
-  }catch{
-    const main = document.querySelector('main');
-    main.innerHTML = `<div class="empty-state"><div class="big">🧭</div>
-      <h2>This trip link isn't available</h2>
-      <p>It may have been mistyped, or sharing was turned off.</p></div>`;
+  }catch{ showLinkError(); }
+}
+function showLinkError(){
+  document.querySelector('main').innerHTML = `<div class="empty-state"><div class="big">🧭</div>
+    <h2>This trip link isn't available</h2>
+    <p>It may have been mistyped, or sharing was turned off.</p></div>`;
+}
+/* Edit link: open only the shared trip, editable and synced, with no trip list.
+   The link stays in the address bar so reloads and bookmarks come back here. */
+async function bootGuest(){
+  document.body.classList.add('guest');
+  if(!/^[A-Z0-9]{6}$/.test(JOIN_CODE)){ showLinkError(); return; }
+  let t = state.trips.find(x=>x.syncCode===JOIN_CODE);
+  if(!t){
+    try{
+      const res = await fetch(serverUrl()+'/'+JOIN_CODE);
+      if(!res.ok) throw new Error(res.status);
+      const remote = await res.json();
+      t = {...remote.trip, id: uid(), syncCode: JOIN_CODE, updatedAt: remote.updatedAt};
+      state.trips = [t];
+      persist();
+      toast('Joined the shared trip ✏️');
+    }catch{ showLinkError(); return; }
   }
+  document.title = (t.name || 'Shared trip') + ' · World Travelogue';
+  openTrip(t.id);
 }
 async function boot(){
   if(READONLY){ await bootView(); return; }
-  const join = (PARAMS.get('join') || '').trim().toUpperCase();
-  if(join){
-    history.replaceState(null, '', location.pathname); // keep the code out of the address bar
-    if(await joinByCode(join)) return;
-  }
+  if(GUEST){ await bootGuest(); return; }
   renderHome();
 }
 boot();
